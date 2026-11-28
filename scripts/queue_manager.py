@@ -1,6 +1,4 @@
 import logging
-import tempfile
-from pathlib import Path
 from datetime import date
 
 from database import get_all_reels, update_reel
@@ -22,13 +20,13 @@ def find_due_reel(reels):
     today = date.today().isoformat()
 
     for reel in reels:
-        if reel["status"] != "pending":
+        if reel.get("status") != "pending":
             continue
 
-        if reel["scheduled_date"] > today:
+        if str(reel.get("scheduled_date", "")) > today:
             continue
 
-        if reel["attempts"] >= MAX_ATTEMPTS:
+        if reel.get("attempts", 0) >= MAX_ATTEMPTS:
             update_reel(reel["id"], {
                 "status": "failed",
                 "error": "Maximum attempts reached"
@@ -51,6 +49,10 @@ def process_reel(reel):
     try:
         video_url = get_video_url(reel["video_filename"])
 
+        valid, message = validate_reel(video_url)
+        if not valid:
+            raise RuntimeError(message)
+
         update_reel(reel_id, {
             "public_url": video_url,
             "status": "publishing",
@@ -59,16 +61,13 @@ def process_reel(reel):
 
         save_report(reel_id, "publishing", attempts)
 
-        published = publish_video(
-            video_url,
-            reel.get("caption", "")
-        )
+        result = publish_video(video_url, reel.get("caption", ""))
+        media_id = result["instagram_media_id"]
 
-        media_id = published["instagram_media_id"]
         verified, details = verify_published_reel(media_id)
 
         if not verified:
-            raise RuntimeError("Publication verification failed")
+            raise RuntimeError("Publication verification failed.")
 
         update_reel(reel_id, {
             "instagram_media_id": media_id,
@@ -78,10 +77,10 @@ def process_reel(reel):
             "error": None
         })
 
-        save_report(reel_id, "published", attempts)
-
         reel["status"] = "published"
         reel["instagram_media_id"] = media_id
+
+        save_report(reel_id, "published", attempts)
 
         delete_published_video(reel["video_filename"], reel)
 
@@ -90,15 +89,30 @@ def process_reel(reel):
         })
 
         save_report(reel_id, "cleaned", attempts)
-        logging.info("Reel %s completed successfully.", reel_id)
+        logging.info("Reel %s completed.", reel_id)
 
     except Exception as error:
+        # Never automatically republish when publishing has started.
+        current = next(
+            (item for item in get_all_reels() if item["id"] == reel_id),
+            {}
+        )
+
+        current_status = current.get("status", "pending")
+
+        if current_status in ("publishing", "publish_uncertain", "published"):
+            new_status = "publish_uncertain"
+        elif attempts >= MAX_ATTEMPTS:
+            new_status = "failed"
+        else:
+            new_status = "pending"
+
         update_reel(reel_id, {
-            "status": "publish_uncertain",
+            "status": new_status,
             "error": str(error)
         })
 
-        save_report(reel_id, "publish_uncertain", attempts, str(error))
+        save_report(reel_id, new_status, attempts, str(error))
         logging.exception("Reel processing failed.")
 
 def main():
@@ -107,7 +121,7 @@ def main():
     reels = get_all_reels()
     reel = find_due_reel(reels)
 
-    if not reel:
+    if reel is None:
         logging.info("No Reel due for processing.")
         return
 
