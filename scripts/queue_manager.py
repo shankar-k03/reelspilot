@@ -1,3 +1,4 @@
+
 import logging
 from datetime import date
 
@@ -15,6 +16,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s"
 )
+
 
 def find_due_reel(reels):
     today = date.today().isoformat()
@@ -36,6 +38,7 @@ def find_due_reel(reels):
         return reel
 
     return None
+
 
 def process_reel(reel):
     reel_id = reel["id"]
@@ -67,7 +70,7 @@ def process_reel(reel):
         verified, details = verify_published_reel(media_id)
 
         if not verified:
-            raise RuntimeError("Publication verification failed.")
+            raise RuntimeError("Instagram publication verification failed.")
 
         update_reel(reel_id, {
             "instagram_media_id": media_id,
@@ -82,17 +85,9 @@ def process_reel(reel):
 
         save_report(reel_id, "published", attempts)
 
-        delete_published_video(reel["video_filename"], reel)
-
-        update_reel(reel_id, {
-            "deleted_from_storage": True
-        })
-
-        save_report(reel_id, "cleaned", attempts)
-        logging.info("Reel %s completed.", reel_id)
+        logging.info("Reel %s successfully published and verified.", reel_id)
 
     except Exception as error:
-        # Never automatically republish when publishing has started.
         current = next(
             (item for item in get_all_reels() if item["id"] == reel_id),
             {}
@@ -114,6 +109,31 @@ def process_reel(reel):
 
         save_report(reel_id, new_status, attempts, str(error))
         logging.exception("Reel processing failed.")
+        return
+
+    # Cleanup is separate. A cleanup failure must NOT undo publication.
+    try:
+        delete_published_video(reel["video_filename"], reel)
+
+        update_reel(reel_id, {
+            "deleted_from_storage": True
+        })
+
+        save_report(reel_id, "cleaned", attempts)
+        logging.info("Cloud cleanup completed for %s.", reel_id)
+
+    except Exception as cleanup_error:
+        update_reel(reel_id, {
+            "deleted_from_storage": False,
+            "error": f"Published successfully; cleanup failed: {cleanup_error}"
+        })
+
+        logging.warning(
+            "Reel %s published successfully, but cloud cleanup failed: %s",
+            reel_id,
+            cleanup_error
+        )
+
 
 def main():
     logging.info("ReelsPilot started.")
@@ -126,7 +146,9 @@ def main():
         return
 
     process_reel(reel)
+
     logging.info("ReelsPilot finished.")
+
 
 if __name__ == "__main__":
     main()
