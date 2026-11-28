@@ -1,4 +1,3 @@
-
 name: ReelsPilot Daily Automation
 
 on:
@@ -20,6 +19,12 @@ jobs:
 
     env:
       PYTHONPATH: ${{ github.workspace }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+      INSTAGRAM_APP_ID: ${{ secrets.INSTAGRAM_APP_ID }}
+      INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
+      INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
 
     steps:
       - name: Checkout project
@@ -38,14 +43,14 @@ jobs:
       - name: Check Python files
         run: |
           python -m py_compile \
+            database.py \
             cloud_uploader.py \
             cloud_cleanup.py \
             reel_validator.py \
+            instagram_publisher.py \
+            instagram_status.py \
             run_report.py \
             scripts/queue_manager.py
 
-      - name: Run ReelsPilot Queue
+      - name: Run ReelsPilot
         run: python scripts/queue_manager.py
-
-      - name: Automation test completed
-        run: echo "ReelsPilot cloud test completed"
