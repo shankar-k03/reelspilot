@@ -4,7 +4,7 @@ import time
 import logging
 import requests
 
-API_VERSION = os.getenv("INSTAGRAM_API_VERSION", "v25.0")
+API_VERSION = os.getenv("INSTAGRAM_API_VERSION", "v27.0")
 BASE_URL = f"https://graph.instagram.com/{API_VERSION}"
 
 logger = logging.getLogger(__name__)
