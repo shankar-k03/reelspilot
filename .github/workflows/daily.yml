@@ -1,4 +1,4 @@
-name: ReelsPilot Daily Automation
+name: ReelsPilot AI Automation
 
 on:
   schedule:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   reels-automation:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
 
     env:
       PYTHONPATH: ${{ github.workspace }}
@@ -25,9 +25,10 @@ jobs:
       INSTAGRAM_APP_ID: ${{ secrets.INSTAGRAM_APP_ID }}
       INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
       INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+      AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
 
     steps:
-      - name: Checkout project
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Python
@@ -49,8 +50,12 @@ jobs:
             reel_validator.py \
             instagram_publisher.py \
             instagram_status.py \
+            ai_video_generator.py \
             run_report.py \
             scripts/queue_manager.py
 
-      - name: Run ReelsPilot
+      - name: Generate AI Reel
+        run: python ai_video_generator.py
+
+      - name: Publish Reel
         run: python scripts/queue_manager.py
