@@ -1,9 +1,11 @@
 import logging
+import tempfile
+from pathlib import Path
 from datetime import date
 
 from database import get_all_reels, update_reel
+from cloud_uploader import get_video_url
 from reel_validator import validate_reel
-from cloud_uploader import upload_video
 from instagram_publisher import publish_video
 from instagram_status import verify_published_reel
 from cloud_cleanup import delete_published_video
@@ -39,40 +41,30 @@ def find_due_reel(reels):
 
 def process_reel(reel):
     reel_id = reel["id"]
-
     attempts = reel.get("attempts", 0) + 1
+
     update_reel(reel_id, {
         "attempts": attempts,
         "last_attempt": date.today().isoformat()
     })
 
     try:
-        video_path = f"videos/{reel['video_filename']}"
-        valid, message = validate_reel(video_path)
-
-        if not valid:
-            raise ValueError(message)
-
-        uploaded = upload_video(video_path, reel_id)
+        video_url = get_video_url(reel["video_filename"])
 
         update_reel(reel_id, {
-            "storage_path": uploaded["storage_path"],
-            "public_url": uploaded["public_url"],
-            "status": "uploaded",
+            "public_url": video_url,
+            "status": "publishing",
             "error": None
         })
 
-        save_report(reel_id, "uploaded", attempts)
-
-        update_reel(reel_id, {"status": "publishing"})
+        save_report(reel_id, "publishing", attempts)
 
         published = publish_video(
-            uploaded["public_url"],
+            video_url,
             reel.get("caption", "")
         )
 
         media_id = published["instagram_media_id"]
-
         verified, details = verify_published_reel(media_id)
 
         if not verified:
@@ -91,34 +83,22 @@ def process_reel(reel):
         reel["status"] = "published"
         reel["instagram_media_id"] = media_id
 
-        delete_published_video(uploaded["storage_path"], reel)
+        delete_published_video(reel["video_filename"], reel)
 
-        update_reel(reel_id, {"deleted_from_storage": True})
+        update_reel(reel_id, {
+            "deleted_from_storage": True
+        })
 
         save_report(reel_id, "cleaned", attempts)
         logging.info("Reel %s completed successfully.", reel_id)
 
     except Exception as error:
-        current = next(
-            (r for r in get_all_reels() if r["id"] == reel_id),
-            {}
-        )
-
-        status = current.get("status", "pending")
-
-        if status in ("publishing", "published"):
-            new_status = "publish_uncertain"
-        elif attempts >= MAX_ATTEMPTS:
-            new_status = "failed"
-        else:
-            new_status = "pending"
-
         update_reel(reel_id, {
-            "status": new_status,
+            "status": "publish_uncertain",
             "error": str(error)
         })
 
-        save_report(reel_id, new_status, attempts, str(error))
+        save_report(reel_id, "publish_uncertain", attempts, str(error))
         logging.exception("Reel processing failed.")
 
 def main():
