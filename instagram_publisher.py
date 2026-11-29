@@ -20,8 +20,26 @@ def get_credentials():
     return token, user_id
 
 
+def check_response(response, action):
+    try:
+        data = response.json()
+    except Exception:
+        data = {"response": response.text[:1000]}
+
+    if not response.ok:
+        error = data.get("error", data)
+        logger.error("%s failed: HTTP %s | %s", action, response.status_code, error)
+        raise RuntimeError(
+            f"{action} failed (HTTP {response.status_code}): {error}"
+        )
+
+    return data
+
+
 def create_reel_container(video_url, caption):
     token, user_id = get_credentials()
+
+    logger.info("Creating Instagram Reel container...")
 
     response = requests.post(
         f"{BASE_URL}/{user_id}/media",
@@ -35,19 +53,20 @@ def create_reel_container(video_url, caption):
         timeout=60,
     )
 
-    response.raise_for_status()
-    data = response.json()
+    data = check_response(response, "Reel container creation")
 
     if "id" not in data:
-        raise RuntimeError(f"Container creation failed: {data}")
+        raise RuntimeError(f"Instagram returned no container ID: {data}")
 
-    logger.info("Reel container created.")
+    logger.info("Reel container created successfully.")
     return data["id"]
 
 
 def wait_for_processing(container_id, max_wait=180):
     token, _ = get_credentials()
     deadline = time.time() + max_wait
+
+    logger.info("Waiting for Instagram video processing...")
 
     while time.time() < deadline:
         response = requests.get(
@@ -59,13 +78,13 @@ def wait_for_processing(container_id, max_wait=180):
             timeout=30,
         )
 
-        response.raise_for_status()
-        data = response.json()
+        data = check_response(response, "Container status check")
         status = data.get("status_code")
 
         logger.info("Instagram processing status: %s", status)
 
         if status == "FINISHED":
+            logger.info("Instagram video processing completed.")
             return True
 
         if status in ("ERROR", "EXPIRED"):
@@ -75,11 +94,13 @@ def wait_for_processing(container_id, max_wait=180):
 
         time.sleep(5)
 
-    raise TimeoutError("Instagram processing timed out.")
+    raise TimeoutError("Instagram video processing timed out.")
 
 
 def publish_reel(container_id):
     token, user_id = get_credentials()
+
+    logger.info("Publishing Reel to Instagram...")
 
     response = requests.post(
         f"{BASE_URL}/{user_id}/media_publish",
@@ -90,15 +111,14 @@ def publish_reel(container_id):
         timeout=60,
     )
 
-    response.raise_for_status()
-    data = response.json()
+    data = check_response(response, "Instagram Reel publishing")
 
     media_id = data.get("id")
 
     if not media_id:
-        raise RuntimeError(f"Instagram publish failed: {data}")
+        raise RuntimeError(f"Instagram publish returned no media ID: {data}")
 
-    logger.info("Instagram Reel published. Media ID received.")
+    logger.info("Instagram Reel published successfully.")
     return media_id
 
 
