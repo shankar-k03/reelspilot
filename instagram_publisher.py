@@ -1,4 +1,3 @@
-
 import os
 import time
 import logging
@@ -28,7 +27,14 @@ def check_response(response, action):
 
     if not response.ok:
         error = data.get("error", data)
-        logger.error("%s failed: HTTP %s | %s", action, response.status_code, error)
+
+        logger.error(
+            "%s failed: HTTP %s | %s",
+            action,
+            response.status_code,
+            error
+        )
+
         raise RuntimeError(
             f"{action} failed (HTTP {response.status_code}): {error}"
         )
@@ -56,9 +62,8 @@ def create_reel_container(video_url, caption):
     data = check_response(response, "Reel container creation")
 
     if "id" not in data:
-        raise RuntimeError(f"Instagram returned no container ID: {data}")
+        raise RuntimeError(f"No container ID returned: {data}")
 
-    logger.info("Reel container created successfully.")
     return data["id"]
 
 
@@ -84,7 +89,6 @@ def wait_for_processing(container_id, max_wait=180):
         logger.info("Instagram processing status: %s", status)
 
         if status == "FINISHED":
-            logger.info("Instagram video processing completed.")
             return True
 
         if status in ("ERROR", "EXPIRED"):
@@ -94,7 +98,7 @@ def wait_for_processing(container_id, max_wait=180):
 
         time.sleep(5)
 
-    raise TimeoutError("Instagram video processing timed out.")
+    raise TimeoutError("Instagram processing timed out.")
 
 
 def publish_reel(container_id):
@@ -111,19 +115,18 @@ def publish_reel(container_id):
         timeout=60,
     )
 
-    data = check_response(response, "Instagram Reel publishing")
+    data = check_response(response, "Reel publishing")
 
     media_id = data.get("id")
 
     if not media_id:
-        raise RuntimeError(f"Instagram publish returned no media ID: {data}")
+        raise RuntimeError(f"No published media ID returned: {data}")
 
-    logger.info("Instagram Reel published successfully.")
     return media_id
 
 
 def publish_video(video_url, caption):
-    logger.info("Starting Instagram Reel publishing.")
+    logger.info("Starting Instagram publishing.")
 
     container_id = create_reel_container(video_url, caption)
 
