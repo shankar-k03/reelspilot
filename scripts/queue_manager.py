@@ -1,4 +1,3 @@
-
 import logging
 from datetime import date
 
@@ -18,6 +17,14 @@ logging.basicConfig(
 )
 
 
+def safe_report(reel_id, status, attempts, error=None):
+    """Reporting errors must never interrupt publishing."""
+    try:
+        save_report(reel_id, status, attempts, error)
+    except Exception:
+        logging.exception("Report saving failed for %s.", reel_id)
+
+
 def find_due_reel(reels):
     today = date.today().isoformat()
 
@@ -25,14 +32,25 @@ def find_due_reel(reels):
         if reel.get("status") != "pending":
             continue
 
-        if str(reel.get("scheduled_date", "")) > today:
+        scheduled_date = str(reel.get("scheduled_date") or "")
+
+        # Skip reels scheduled for a future date.
+        if scheduled_date > today:
             continue
 
-        if reel.get("attempts", 0) >= MAX_ATTEMPTS:
+        attempts = int(reel.get("attempts") or 0)
+
+        # Stop reels that exceeded the retry limit.
+        if attempts >= MAX_ATTEMPTS:
             update_reel(reel["id"], {
                 "status": "failed",
                 "error": "Maximum attempts reached"
             })
+
+            logging.warning(
+                "Reel %s reached maximum attempts.",
+                reel["id"]
+            )
             continue
 
         return reel
@@ -42,19 +60,28 @@ def find_due_reel(reels):
 
 def process_reel(reel):
     reel_id = reel["id"]
-    attempts = reel.get("attempts", 0) + 1
+    attempts = int(reel.get("attempts") or 0) + 1
 
+    publish_started = False
+    published_confirmed = False
+    media_id = None
+
+    # Record attempt.
     update_reel(reel_id, {
         "attempts": attempts,
-        "last_attempt": date.today().isoformat()
+        "last_attempt": date.today().isoformat(),
+        "error": None
     })
 
     try:
+        # 1. Retrieve video URL.
         video_url = get_video_url(reel["video_filename"])
 
+        # 2. Validate video before contacting Instagram.
         valid, message = validate_reel(video_url)
+
         if not valid:
-            raise RuntimeError(message)
+            raise RuntimeError(f"Video validation failed: {message}")
 
         update_reel(reel_id, {
             "public_url": video_url,
@@ -62,16 +89,33 @@ def process_reel(reel):
             "error": None
         })
 
-        save_report(reel_id, "publishing", attempts)
+        safe_report(reel_id, "publishing", attempts)
 
-        result = publish_video(video_url, reel.get("caption", ""))
-        media_id = result["instagram_media_id"]
+        # 3. Instagram publishing begins.
+        # From this point, errors are treated as uncertain to avoid duplicates.
+        publish_started = True
 
+        result = publish_video(
+            video_url,
+            reel.get("caption", "")
+        )
+
+        media_id = result.get("instagram_media_id")
+
+        if not media_id:
+            raise RuntimeError(
+                "Instagram returned no media ID."
+            )
+
+        # 4. Verify publication using Instagram.
         verified, details = verify_published_reel(media_id)
 
         if not verified:
-            raise RuntimeError("Instagram publication verification failed.")
+            raise RuntimeError(
+                "Instagram publication verification failed."
+            )
 
+        # 5. Save confirmed publication to database.
         update_reel(reel_id, {
             "instagram_media_id": media_id,
             "published_at": details.get("timestamp"),
@@ -80,56 +124,104 @@ def process_reel(reel):
             "error": None
         })
 
+        published_confirmed = True
+
         reel["status"] = "published"
         reel["instagram_media_id"] = media_id
 
-        save_report(reel_id, "published", attempts)
+        safe_report(reel_id, "published", attempts)
 
-        logging.info("Reel %s successfully published and verified.", reel_id)
-
-    except Exception as error:
-        current = next(
-            (item for item in get_all_reels() if item["id"] == reel_id),
-            {}
+        logging.info(
+            "Reel %s successfully published and verified.",
+        reel_id
         )
 
-        current_status = current.get("status", "pending")
+    except Exception as error:
 
-        if current_status in ("publishing", "publish_uncertain", "published"):
+        # If publishing has started, NEVER automatically retry.
+        # The Instagram post may already exist.
+        if published_confirmed:
+            logging.exception(
+                "Reel %s was published, but a later step failed.",
+                reel_id
+            )
+            return
+
+        if publish_started:
             new_status = "publish_uncertain"
-        elif attempts >= MAX_ATTEMPTS:
-            new_status = "failed"
+
         else:
-            new_status = "pending"
+            # Safe to retry because publishing was never started.
+            new_status = (
+                "failed"
+                if attempts >= MAX_ATTEMPTS
+                else "pending"
+            )
 
-        update_reel(reel_id, {
-            "status": new_status,
-            "error": str(error)
-        })
+        try:
+            update_reel(reel_id, {
+                "status": new_status,
+                "error": str(error)
+            })
+        except Exception:
+            logging.exception(
+                "Could not update failure status for %s.",
+                reel_id
+            )
 
-        save_report(reel_id, new_status, attempts, str(error))
-        logging.exception("Reel processing failed.")
+        safe_report(
+            reel_id,
+            new_status,
+            attempts,
+            str(error)
+        )
+
+        logging.exception(
+            "Reel %s processing failed. Status: %s",
+            reel_id,
+            new_status
+        )
         return
 
-    # Cleanup is separate. A cleanup failure must NOT undo publication.
+    # 6. Cleanup ONLY after publication is verified and saved.
     try:
-        delete_published_video(reel["video_filename"], reel)
+        delete_published_video(
+            reel["video_filename"],
+            reel
+        )
 
         update_reel(reel_id, {
-            "deleted_from_storage": True
+            "deleted_from_storage": True,
+            "error": None
         })
 
-        save_report(reel_id, "cleaned", attempts)
-        logging.info("Cloud cleanup completed for %s.", reel_id)
+        safe_report(reel_id, "cleaned", attempts)
+
+        logging.info(
+            "Cloud cleanup completed for %s.",
+        reel_id
+        )
 
     except Exception as cleanup_error:
-        update_reel(reel_id, {
-            "deleted_from_storage": False,
-            "error": f"Published successfully; cleanup failed: {cleanup_error}"
-        })
+
+        # Publication stays published.
+        # Cleanup failure must never trigger another post.
+        try:
+            update_reel(reel_id, {
+                "deleted_from_storage": False,
+                "error": (
+                    "Published successfully; cleanup failed: "
+                    f"{cleanup_error}"
+                )
+            })
+        except Exception:
+            logging.exception(
+                "Could not save cleanup error for %s.",
+                reel_id
+            )
 
         logging.warning(
-            "Reel %s published successfully, but cloud cleanup failed: %s",
+            "Reel %s published, but cleanup failed: %s",
             reel_id,
             cleanup_error
         )
