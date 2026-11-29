@@ -26,6 +26,7 @@ jobs:
       INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
       INSTAGRAM_API_VERSION: v27.0
       CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
+      PYTHONPATH: ${{ github.workspace }}
 
     steps:
       - name: Checkout repository
