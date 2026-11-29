@@ -1,17 +1,14 @@
 
 import os
-import time
 import requests
+import subprocess
 from datetime import date
+from pathlib import Path
 from database import get_database
 
-BASE_URL = "https://apihub.agnes-ai.com"
-MODEL = "agnes-video-2.5-flash"
 BUCKET = "reels-queue"
 
-
 def generate_daily_reel():
-    key = os.environ["AGNES_API_KEY"]
     db = get_database()
 
     reel_id = f"reel_{date.today().strftime('%Y%m%d')}"
@@ -19,92 +16,56 @@ def generate_daily_reel():
 
     existing = db.table("reelspilot_queue").select("id").eq("id", reel_id).execute()
     if existing.data:
-        print("Today's Reel already exists. Skipping generation.")
+        print("Today's Reel already exists. Skipping.")
         return
 
+    worker_url = os.environ["CLOUDFLARE_AI_URL"].rstrip("/")
+
     prompt = (
-        "Create a beautiful cinematic vertical 9:16 motivational video. "
-        "Theme: personal growth, patience, and consistency. "
-        "Show realistic nature visuals, smooth cinematic movement, "
-        "soft lighting, inspiring atmosphere. No logos, no watermark, "
-        "no text. Make the visuals unique."
+        "Vertical cinematic photography, peaceful mountain landscape at sunrise, "
+        "golden sunlight, mist flowing through green mountains, ultra realistic, "
+        "beautiful composition, inspiring atmosphere, cinematic color grading, "
+        "no text, no watermark"
     )
 
-    headers = {
-        "Authorization": f"Bearer {key}",
-        "Content-Type": "application/json"
-    }
-
-    print("Sending video generation request to Agnes AI...")
+    print("Generating AI image through Cloudflare...")
 
     response = requests.post(
-        f"{BASE_URL}/v1/videos",
-        headers=headers,
-        json={
-            "model": MODEL,
-            "prompt": prompt,
-            "mode": "text",
-            "seconds": "5",
-            "size": "720P",
-            "aspect_ratio": "9:16",
-            "n": 1
-        },
-        timeout=60
+        worker_url,
+        json={"prompt": prompt},
+        timeout=180
     )
-
-    print("API HTTP status:", response.status_code)
-    print("API response:", response.text[:1500])
     response.raise_for_status()
 
-    data = response.json()
-    video_id = data.get("video_id")
+    image_path = Path("daily_image.jpg")
+    video_path = Path(filename)
 
-    if not video_id:
-        raise RuntimeError(f"API did not return video_id: {data}")
+    image_path.write_bytes(response.content)
+    print("AI image received:", len(response.content), "bytes")
 
-    print("Video generation started. ID:", video_id)
+    print("Creating cinematic Reel with FFmpeg...")
 
-    video_url = None
+    subprocess.run([
+        "ffmpeg", "-y",
+        "-loop", "1",
+        "-i", str(image_path),
+        "-vf",
+        "scale=1080:1920:force_original_aspect_ratio=increase,"
+        "crop=1080:1920,"
+        "zoompan=z='min(zoom+0.0005,1.12)':d=125:"
+        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        "s=1080x1920,"
+        "fps=25,format=yuv420p",
+        "-t", "5",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p",
+        str(video_path)
+    ], check=True)
 
-    for attempt in range(60):
-        result = requests.get(
-            f"{BASE_URL}/agnesapi",
-            params={"video_id": video_id, "model_name": MODEL},
-            headers=headers,
-            timeout=30
-        )
+    print("Video created.")
 
-        print(f"Polling {attempt + 1}/60 | HTTP {result.status_code}")
-        result.raise_for_status()
-
-        status_data = result.json()
-        status = status_data.get("status")
-
-        print("Generation status:", status)
-
-        if status == "completed":
-            video_url = status_data.get("url")
-            break
-
-        if status == "failed":
-            raise RuntimeError(f"Video generation failed: {status_data}")
-
-        time.sleep(10)
-
-    if not video_url:
-        raise TimeoutError("Video generation timed out.")
-
-    print("Downloading generated video...")
-
-    video_response = requests.get(video_url, timeout=120)
-    video_response.raise_for_status()
-    video_bytes = video_response.content
-
-    if not video_bytes:
-        raise RuntimeError("Downloaded video is empty.")
-
-    print("Video downloaded. Size:", len(video_bytes), "bytes")
-    print("Uploading to Supabase Storage...")
+    video_bytes = video_path.read_bytes()
 
     db.storage.from_(BUCKET).upload(
         filename,
@@ -113,8 +74,6 @@ def generate_daily_reel():
     )
 
     public_url = db.storage.from_(BUCKET).get_public_url(filename)
-
-    print("Video uploaded successfully.")
 
     db.table("reelspilot_queue").upsert({
         "id": reel_id,
@@ -128,8 +87,10 @@ def generate_daily_reel():
         "deleted_from_storage": False
     }).execute()
 
-    print("AI Reel successfully generated and added to queue!")
+    image_path.unlink(missing_ok=True)
+    video_path.unlink(missing_ok=True)
 
+    print("AI Reel generated and queued successfully!")
 
 if __name__ == "__main__":
     generate_daily_reel()
