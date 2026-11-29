@@ -1,9 +1,8 @@
-
-name: ReelsPilot AI Automation
+name: ReelsPilot Daily Automation
 
 on:
   schedule:
-    - cron: '30 3 * * *'
+    - cron: "30 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -14,54 +13,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  reels-automation:
+  generate-and-publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     env:
-      PYTHONPATH: ${{ github.workspace }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
       INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+      INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
       INSTAGRAM_APP_ID: ${{ secrets.INSTAGRAM_APP_ID }}
       INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
-      INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+      INSTAGRAM_API_VERSION: v27.0
       CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python-version: "3.12"
+          cache: pip
 
       - name: Install FFmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Check Python files
+      - name: Install dependencies
         run: |
-          python -m py_compile \
-            database.py \
-            cloud_uploader.py \
-            cloud_cleanup.py \
-            reel_validator.py \
-            instagram_publisher.py \
-            instagram_status.py \
-            ai_video_generator.py \
-            run_report.py \
-            scripts/queue_manager.py
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compile Python files
+        run: |
+          python -m compileall -q .
 
       - name: Generate AI Reel
-        run: python ai_video_generator.py
+        run: |
+          python ai_video_generator.py
 
-      - name: Publish Reel
-        run: python scripts/queue_manager.py
+      - name: Process publishing queue
+        run: |
+          python scripts/queue_manager.py
