@@ -1,12 +1,15 @@
-
 import os
 import requests
 import subprocess
+import sys
 from datetime import date
 from pathlib import Path
+from PIL import Image
+from io import BytesIO
 from database import get_database
 
 BUCKET = "reels-queue"
+
 
 def generate_daily_reel():
     db = get_database()
@@ -14,7 +17,13 @@ def generate_daily_reel():
     reel_id = f"reel_{date.today().strftime('%Y%m%d')}"
     filename = f"{reel_id}.mp4"
 
-    existing = db.table("reelspilot_queue").select("id").eq("id", reel_id).execute()
+    existing = (
+        db.table("reelspilot_queue")
+        .select("id")
+        .eq("id", reel_id)
+        .execute()
+    )
+
     if existing.data:
         print("Today's Reel already exists. Skipping.")
         return
@@ -37,15 +46,29 @@ def generate_daily_reel():
     )
     response.raise_for_status()
 
+    # Verify response is a valid image
+    try:
+        image = Image.open(BytesIO(response.content))
+        image.verify()
+    except Exception as error:
+        print("ERROR: Cloudflare returned an invalid image.")
+        print("Content-Type:", response.headers.get("Content-Type"))
+        print("Response preview:", response.text[:300])
+        raise RuntimeError(f"Invalid AI image: {error}")
+
+    # Reopen and convert to a clean JPEG
+    image = Image.open(BytesIO(response.content)).convert("RGB")
+
     image_path = Path("daily_image.jpg")
     video_path = Path(filename)
 
-    image_path.write_bytes(response.content)
-    print("AI image received:", len(response.content), "bytes")
+    image.save(image_path, format="JPEG", quality=95)
+
+    print("Valid image received:", image_path.stat().st_size, "bytes")
 
     print("Creating cinematic Reel with FFmpeg...")
 
-    subprocess.run([
+    command = [
         "ffmpeg", "-y",
         "-loop", "1",
         "-i", str(image_path),
@@ -61,20 +84,32 @@ def generate_daily_reel():
         "-preset", "ultrafast",
         "-pix_fmt", "yuv420p",
         str(video_path)
-    ], check=True)
+    ]
 
-    print("Video created.")
+    # Limit FFmpeg execution time
+    subprocess.run(
+        command,
+        check=True,
+        timeout=180
+    )
 
+    print("Video created successfully.")
+
+    # Upload video to Supabase
     video_bytes = video_path.read_bytes()
 
     db.storage.from_(BUCKET).upload(
         filename,
         video_bytes,
-        file_options={"content-type": "video/mp4", "upsert": "true"}
+        file_options={
+            "content-type": "video/mp4",
+            "upsert": "true"
+        }
     )
 
     public_url = db.storage.from_(BUCKET).get_public_url(filename)
 
+    # Add video to publishing queue
     db.table("reelspilot_queue").upsert({
         "id": reel_id,
         "video_filename": filename,
@@ -91,6 +126,7 @@ def generate_daily_reel():
     video_path.unlink(missing_ok=True)
 
     print("AI Reel generated and queued successfully!")
+
 
 if __name__ == "__main__":
     generate_daily_reel()
