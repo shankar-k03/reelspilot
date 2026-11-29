@@ -50,21 +50,15 @@ def generate_daily_reel():
     print("Cloudflare response received.")
     print("Content-Type:", response.headers.get("Content-Type"))
 
-    # Cloudflare is returning Base64-encoded image data
-    raw_data = response.content
-
+    # Decode Base64 image returned by Cloudflare
     try:
-        # Convert bytes to text and remove whitespace
-        encoded_data = raw_data.decode("utf-8").strip()
+        encoded_data = response.content.decode("utf-8").strip()
 
-        # Remove data URI prefix if present
         if encoded_data.startswith("data:"):
             encoded_data = encoded_data.split(",", 1)[1]
 
-        # Decode Base64 into actual image bytes
         image_bytes = base64.b64decode(encoded_data)
 
-        # Validate image
         image = Image.open(BytesIO(image_bytes))
         image.load()
         image = image.convert("RGB")
@@ -77,36 +71,35 @@ def generate_daily_reel():
     image_path = Path("daily_image.jpg")
     video_path = Path(filename)
 
-    # Save a clean JPEG
     image.save(image_path, format="JPEG", quality=95)
 
     print("Image validated successfully:", image_path.stat().st_size, "bytes")
-
     print("Creating cinematic Reel with FFmpeg...")
+
+    video_filter = (
+        "scale=1080:1920:force_original_aspect_ratio=increase,"
+        "crop=1080:1920,"
+        "zoompan=z='min(zoom+0.0005,1.12)':"
+        "x='iw/2-(iw/zoom/2)':"
+        "y='ih/2-(ih/zoom/2)':"
+        "d=125:s=1080x1920:fps=25,"
+        "format=yuv420p"
+    )
 
     command = [
         "ffmpeg", "-y",
         "-loop", "1",
         "-i", str(image_path),
-        "-vf",
-        "scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,"
-        "zoompan=z='min(zoom+0.0005,1.12)':d=125:"
-        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2):"
-        "s=1080x1920,"
-        "fps=25,format=yuv420p",
+        "-vf", video_filter,
         "-t", "5",
         "-c:v", "libx264",
         "-preset", "ultrafast",
         "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
         str(video_path)
     ]
 
-    subprocess.run(
-        command,
-        check=True,
-        timeout=180
-    )
+    subprocess.run(command, check=True, timeout=180)
 
     print("Video created successfully.")
 
