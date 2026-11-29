@@ -1,34 +1,28 @@
-import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPORT_FILE = Path("logs/run_report.json")
+logger = logging.getLogger(__name__)
+
+REPORT_DIR = Path("reports")
 
 
-def save_report(reel_id, status, attempts=0, error=None):
-    REPORT_FILE.parent.mkdir(parents=True, exist_ok=True)
+def save_report(reel_id, status, attempts, error=None):
+    REPORT_DIR.mkdir(exist_ok=True)
 
-    entry = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "reel_id": reel_id,
-        "status": status,
-        "attempts": attempts,
-        "error": error
-    }
+    timestamp = datetime.now(timezone.utc).isoformat()
 
-    if REPORT_FILE.exists():
-        with open(REPORT_FILE, "r", encoding="utf-8") as file:
-            reports = json.load(file)
-    else:
-        reports = []
+    report_file = REPORT_DIR / "reelspilot.log"
 
-    reports.append(entry)
+    with report_file.open("a", encoding="utf-8") as file:
+        file.write(
+            f"{timestamp} | Reel: {reel_id} | "
+            f"Status: {status} | Attempts: {attempts} | "
+            f"Error: {error or 'None'}\n"
+        )
 
-    with open(REPORT_FILE, "w", encoding="utf-8") as file:
-        json.dump(reports, file, indent=4)
-
-    return entry
+    logger.info("Report saved for %s.", reel_id)
 
 
 if __name__ == "__main__":
-    print("ReelsPilot Report module ready.")
+    print("ReelsPilot report module ready.")
