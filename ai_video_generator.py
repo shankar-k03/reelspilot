@@ -1,7 +1,8 @@
+
 import os
 import requests
 import subprocess
-import sys
+import base64
 from datetime import date
 from pathlib import Path
 from PIL import Image
@@ -46,25 +47,40 @@ def generate_daily_reel():
     )
     response.raise_for_status()
 
-    # Verify response is a valid image
-    try:
-        image = Image.open(BytesIO(response.content))
-        image.verify()
-    except Exception as error:
-        print("ERROR: Cloudflare returned an invalid image.")
-        print("Content-Type:", response.headers.get("Content-Type"))
-        print("Response preview:", response.text[:300])
-        raise RuntimeError(f"Invalid AI image: {error}")
+    print("Cloudflare response received.")
+    print("Content-Type:", response.headers.get("Content-Type"))
 
-    # Reopen and convert to a clean JPEG
-    image = Image.open(BytesIO(response.content)).convert("RGB")
+    # Cloudflare is returning Base64-encoded image data
+    raw_data = response.content
+
+    try:
+        # Convert bytes to text and remove whitespace
+        encoded_data = raw_data.decode("utf-8").strip()
+
+        # Remove data URI prefix if present
+        if encoded_data.startswith("data:"):
+            encoded_data = encoded_data.split(",", 1)[1]
+
+        # Decode Base64 into actual image bytes
+        image_bytes = base64.b64decode(encoded_data)
+
+        # Validate image
+        image = Image.open(BytesIO(image_bytes))
+        image.load()
+        image = image.convert("RGB")
+
+    except Exception as error:
+        print("Image decoding failed.")
+        print("Response preview:", response.text[:200])
+        raise RuntimeError(f"Cloudflare image decoding error: {error}")
 
     image_path = Path("daily_image.jpg")
     video_path = Path(filename)
 
+    # Save a clean JPEG
     image.save(image_path, format="JPEG", quality=95)
 
-    print("Valid image received:", image_path.stat().st_size, "bytes")
+    print("Image validated successfully:", image_path.stat().st_size, "bytes")
 
     print("Creating cinematic Reel with FFmpeg...")
 
@@ -76,7 +92,7 @@ def generate_daily_reel():
         "scale=1080:1920:force_original_aspect_ratio=increase,"
         "crop=1080:1920,"
         "zoompan=z='min(zoom+0.0005,1.12)':d=125:"
-        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2):"
         "s=1080x1920,"
         "fps=25,format=yuv420p",
         "-t", "5",
@@ -86,7 +102,6 @@ def generate_daily_reel():
         str(video_path)
     ]
 
-    # Limit FFmpeg execution time
     subprocess.run(
         command,
         check=True,
