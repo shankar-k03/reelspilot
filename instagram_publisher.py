@@ -8,13 +8,28 @@ BASE_URL = f"https://graph.instagram.com/{API_VERSION}"
 
 logger = logging.getLogger(__name__)
 
+TIMEOUT = 60
+
 
 def get_credentials():
     token = os.getenv("INSTAGRAM_ACCESS_TOKEN")
     user_id = os.getenv("INSTAGRAM_USER_ID")
 
-    if not token or not user_id:
-        raise RuntimeError("Instagram credentials are missing.")
+    if not token:
+        raise RuntimeError("INSTAGRAM_ACCESS_TOKEN is missing.")
+
+    if not user_id:
+        raise RuntimeError("INSTAGRAM_USER_ID is missing.")
+
+    user_id = user_id.strip()
+
+    # Prevent username or wrong ID from being used in API URLs
+    if not user_id.isdigit():
+        raise RuntimeError(
+            "INSTAGRAM_USER_ID is invalid. "
+            "It must contain only the numeric Instagram Account ID, "
+            "not a username, App ID, or Configuration ID."
+        )
 
     return token, user_id
 
@@ -22,21 +37,21 @@ def get_credentials():
 def check_response(response, action):
     try:
         data = response.json()
-    except Exception:
+    except ValueError:
         data = {"response": response.text[:1000]}
 
     if not response.ok:
         error = data.get("error", data)
 
         logger.error(
-            "%s failed: HTTP %s | %s",
+            "%s failed | HTTP %s | %s",
             action,
             response.status_code,
             error
         )
 
         raise RuntimeError(
-            f"{action} failed (HTTP {response.status_code}): {error}"
+            f"{action} failed | HTTP {response.status_code} | {error}"
         )
 
     return data
@@ -56,15 +71,21 @@ def create_reel_container(video_url, caption):
             "share_to_feed": "true",
             "access_token": token,
         },
-        timeout=60,
+        timeout=TIMEOUT,
     )
 
     data = check_response(response, "Reel container creation")
 
-    if "id" not in data:
-        raise RuntimeError(f"No container ID returned: {data}")
+    container_id = data.get("id")
 
-    return data["id"]
+    if not container_id:
+        raise RuntimeError(
+            f"Instagram did not return a container ID: {data}"
+        )
+
+    logger.info("Reel container created successfully.")
+
+    return container_id
 
 
 def wait_for_processing(container_id, max_wait=180):
@@ -89,22 +110,25 @@ def wait_for_processing(container_id, max_wait=180):
         logger.info("Instagram processing status: %s", status)
 
         if status == "FINISHED":
+            logger.info("Video processing completed.")
             return True
 
         if status in ("ERROR", "EXPIRED"):
             raise RuntimeError(
-                f"Instagram processing failed: {data.get('status')}"
+                f"Instagram video processing failed: {data.get('status')}"
             )
 
         time.sleep(5)
 
-    raise TimeoutError("Instagram processing timed out.")
+    raise TimeoutError(
+        "Instagram video processing timed out."
+    )
 
 
 def publish_reel(container_id):
     token, user_id = get_credentials()
 
-    logger.info("Publishing Reel to Instagram...")
+    logger.info("Publishing Reel...")
 
     response = requests.post(
         f"{BASE_URL}/{user_id}/media_publish",
@@ -112,7 +136,7 @@ def publish_reel(container_id):
             "creation_id": container_id,
             "access_token": token,
         },
-        timeout=60,
+        timeout=TIMEOUT,
     )
 
     data = check_response(response, "Reel publishing")
@@ -120,18 +144,25 @@ def publish_reel(container_id):
     media_id = data.get("id")
 
     if not media_id:
-        raise RuntimeError(f"No published media ID returned: {data}")
+        raise RuntimeError(
+            f"Instagram did not return a published media ID: {data}"
+        )
+
+    logger.info("Reel published successfully.")
 
     return media_id
 
 
 def publish_video(video_url, caption):
-    logger.info("Starting Instagram publishing.")
+    logger.info("Starting Instagram publishing process.")
 
+    # Stage 1: Create container
     container_id = create_reel_container(video_url, caption)
 
+    # Stage 2: Wait until video processing finishes
     wait_for_processing(container_id)
 
+    # Stage 3: Publish
     media_id = publish_reel(container_id)
 
     return {
@@ -142,4 +173,5 @@ def publish_video(video_url, caption):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     print("Instagram Publisher module ready.")
