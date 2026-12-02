@@ -1,10 +1,10 @@
-import os
-import mimetypes
-from pathlib import Path
 
+import os
 from supabase import create_client
 
 BUCKET_NAME = "reels-queue"
+SIGNED_URL_EXPIRY = 86400  # 24 hours
+
 
 def get_supabase():
     url = os.getenv("SUPABASE_URL")
@@ -15,45 +15,25 @@ def get_supabase():
 
     return create_client(url, key)
 
+
 def get_video_url(filename):
+    if not filename or "/" in filename or "\\" in filename:
+        raise ValueError("Invalid video filename.")
+
     client = get_supabase()
 
     result = (
         client.storage.from_(BUCKET_NAME)
-        .get_public_url(filename)
+        .create_signed_url(filename, SIGNED_URL_EXPIRY)
     )
 
-    return result
+    signed_url = result.get("signedURL") or result.get("signedUrl")
 
-def upload_video(video_path, reel_id):
-    video = Path(video_path)
+    if not signed_url:
+        raise RuntimeError(f"Could not create signed URL: {result}")
 
-    if not video.exists():
-        raise FileNotFoundError(f"Video not found: {video}")
+    return signed_url
 
-    if video.suffix.lower() != ".mp4":
-        raise ValueError("Only MP4 videos are supported.")
-
-    client = get_supabase()
-    storage_path = f"{reel_id}/{video.name}"
-    content_type = mimetypes.guess_type(video.name)[0] or "video/mp4"
-
-    with open(video, "rb") as file:
-        client.storage.from_(BUCKET_NAME).upload(
-            path=storage_path,
-            file=file,
-            file_options={
-                "content-type": content_type,
-                "upsert": "true"
-            }
-        )
-
-    public_url = client.storage.from_(BUCKET_NAME).get_public_url(storage_path)
-
-    return {
-        "storage_path": storage_path,
-        "public_url": public_url
-    }
 
 if __name__ == "__main__":
-    print("ReelsPilot Cloud Uploader is ready.")
+    print("ReelsPilot private storage uploader is ready.")
