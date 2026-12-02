@@ -14,6 +14,10 @@ TIMEOUT = 60
 def get_credentials():
     token = os.getenv("INSTAGRAM_ACCESS_TOKEN")
     user_id = os.getenv("INSTAGRAM_USER_ID")
+    logger.info(
+    "Instagram User ID loaded: %s",
+    user_id if user_id and user_id.isdigit() else "INVALID OR MISSING"
+)
 
     if not token:
         raise RuntimeError("INSTAGRAM_ACCESS_TOKEN is missing.")
