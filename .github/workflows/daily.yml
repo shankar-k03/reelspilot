@@ -29,6 +29,7 @@ jobs:
       INSTAGRAM_API_VERSION: v27.0
       CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
       PYTHONPATH: ${{ github.workspace }}
+      SCHEDULE_CRON: ${{ github.event.schedule }}
 
     steps:
       - name: Checkout repository
