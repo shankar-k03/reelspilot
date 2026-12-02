@@ -128,6 +128,7 @@ def process_reel(reel):
 
         reel["status"] = "published"
         reel["instagram_media_id"] = media_id
+        reel["deleted_from_storage"] = False
 
         safe_report(reel_id, "published", attempts)
 
