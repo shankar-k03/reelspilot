@@ -1,3 +1,4 @@
+
 import os
 import logging
 import requests
@@ -26,11 +27,13 @@ def verify_published_reel(media_id):
     response.raise_for_status()
     data = response.json()
 
-    if not data.get("id"):
+    if not all(data.get(field) for field in (
+        "id", "permalink", "timestamp"
+    )):
+        logger.error("Instagram publication verification incomplete: %s", data)
         return False, data
 
-    logger.info("Instagram publication verified.")
-
+    logger.info("Instagram publication verified: %s", media_id)
     return True, data
 
 
