@@ -28,6 +28,11 @@ jobs:
 
           token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
 
+          print("Token length:", len(token))
+          print("Contains whitespace:", any(c.isspace() for c in token))
+          print("Has Bearer prefix:", token.startswith("Bearer "))
+          print("Has quotation marks:", token.startswith("\"") or token.startswith("\047"))
+
           if not token:
               print("FAILED: Token is missing.")
               sys.exit(1)
