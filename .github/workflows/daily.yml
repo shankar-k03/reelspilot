@@ -44,6 +44,10 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Install dependencies
+            - name: Verify Instagram credentials
+        run: |
+          python -c "import os; u=os.getenv('INSTAGRAM_USER_ID','').strip(); print('Instagram User ID:', u if u.isdigit() else 'INVALID OR MISSING'); print('Access token present:', bool(os.getenv('INSTAGRAM_ACCESS_TOKEN')))"
+      
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
