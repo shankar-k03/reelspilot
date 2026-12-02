@@ -1,3 +1,4 @@
+
 import logging
 from database import get_database
 
@@ -7,9 +8,8 @@ BUCKET_NAME = "reels-queue"
 
 
 def delete_published_video(filename, reel):
-    # Safety: only delete verified published Reels.
     if reel.get("status") != "published":
-        raise RuntimeError("Cleanup blocked: Reel is not marked published.")
+        raise RuntimeError("Cleanup blocked: Reel is not published.")
 
     if not reel.get("instagram_media_id"):
         raise RuntimeError("Cleanup blocked: Instagram media ID missing.")
@@ -23,7 +23,7 @@ def delete_published_video(filename, reel):
 
     db = get_database()
 
-    logger.info("Deleting published video from storage: %s", filename)
+    logger.info("Deleting published video: %s", filename)
 
     response = db.storage.from_(BUCKET_NAME).remove([filename])
 
