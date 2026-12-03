@@ -12,13 +12,14 @@ NVIDIA_MODEL = os.getenv(
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
 )
 
-PRODUCT_CATEGORIES = [
-    "Useful gadgets",
-    "Smartphone accessories",
-    "Budget electronics",
-    "Smart home products",
-    "Innovative inventions",
-    "Technology discoveries",
+CONTENT_PILLARS = [
+    "Practical lessons from influential nonfiction books",
+    "Evidence-based psychology and human behaviour",
+    "Famous psychology and behavioural science experiments",
+    "Learning, memory, focus and habit formation",
+    "Communication, relationships and emotional skills",
+    "Decision-making, money behaviour and critical thinking",
+    "Personal growth habits supported by credible research",
 ]
 
 
@@ -44,34 +45,45 @@ def generate_content_ideas():
         raise RuntimeError("NVIDIA_API_KEY is missing.")
 
     prompt = f"""
-You are a product discovery content researcher.
-
+You are the research editor for a short-form educational channel.
 Today's date: {datetime.now(IST).date()}
 
-Generate 10 distinct Instagram Reel ideas about real-world
-products, gadgets and technology.
+Generate 10 distinct, genuinely useful Instagram Reel ideas. The channel
+teaches one valuable idea in 60 seconds.
 
-Categories:
-{", ".join(PRODUCT_CATEGORIES)}
+Content pillars:
+{", ".join(CONTENT_PILLARS)}
 
-Requirements:
-- Choose useful, interesting topics suitable for 30-60 second videos.
-- Prefer identifiable products or established technology.
-- Do not invent products, prices, specifications, launch dates or claims.
-- If a topic's factual details are uncertain, keep the idea general.
-- Avoid generic repeated topics.
-- Include a strong opening hook and affiliate relevance.
-- Return exactly 10 ideas when possible.
+Mix book lessons, psychology, documented experiments and practical life skills.
+Prioritise ideas that can be explained accurately in 45-60 seconds.
 
-Return ONLY valid JSON in this format:
+EVIDENCE RULES:
+- Every idea must name at least one real, identifiable source.
+- For research, provide the actual paper/study title, author(s), year, and DOI
+  when known. Never invent a DOI, author, result, sample size or experiment.
+- For books, provide the exact book title, author and publication year.
+- Separate what a study found from what it does NOT prove.
+- Avoid pop-psychology myths, exaggerated conclusions and universal claims.
+- If you are unsure about a reference, do not use it; choose another topic.
+- Do not create fake quotations. Book lessons must be paraphrased in original words.
+- No medical diagnosis or treatment advice.
+- Avoid repeating the same idea with different wording.
+
+Return ONLY valid JSON:
 {{
   "ideas": [
     {{
-      "topic": "Topic name",
-      "category": "Category",
-      "hook": "Opening sentence",
-      "reason": "Why people may find it interesting",
-      "affiliate_potential": "low, medium or high"
+      "topic": "Clear topic",
+      "category": "book_summary, psychology, experiment, or life_skill",
+      "hook": "A compelling but accurate opening line",
+      "lesson": "The one useful takeaway",
+      "evidence_type": "research or book",
+      "source_title": "Exact study or book title",
+      "source_author": "Author or authors",
+      "source_year": 2020,
+      "source_doi": "DOI if known, otherwise empty string",
+      "source_url": "Stable source URL if known, otherwise empty string",
+      "evidence_note": "What this source actually supports, cautiously stated"
     }}
   ]
 }}
@@ -86,8 +98,8 @@ Return ONLY valid JSON in this format:
         json={
             "model": NVIDIA_MODEL,
             "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.7,
-            "max_tokens": 2500,
+            "temperature": 0.5,
+            "max_tokens": 3500,
             "chat_template_kwargs": {"enable_thinking": False},
         },
         timeout=120,
@@ -100,15 +112,33 @@ Return ONLY valid JSON in this format:
         raise RuntimeError(
             f"NVIDIA returned empty content. Finish reason: {response.json()['choices'][0].get('finish_reason')}"
         )
+
     data = extract_json(content)
     ideas = data.get("ideas", [])
 
     if not isinstance(ideas, list) or len(ideas) < 5:
-        raise RuntimeError("NVIDIA generated too few content ideas.")
+        raise RuntimeError("NVIDIA generated too few educational ideas.")
 
-    return ideas[:10]
+    required = (
+        "topic", "category", "hook", "lesson", "evidence_type",
+        "source_title", "source_author", "evidence_note"
+    )
+    cleaned = []
+    for idea in ideas:
+        if not isinstance(idea, dict):
+            continue
+        if not all(str(idea.get(key, "")).strip() for key in required):
+            continue
+        idea["source_year"] = idea.get("source_year", "")
+        idea["source_doi"] = str(idea.get("source_doi", "")).strip()
+        idea["source_url"] = str(idea.get("source_url", "")).strip()
+        cleaned.append(idea)
+
+    if len(cleaned) < 5:
+        raise RuntimeError("Too few ideas included complete source information.")
+
+    return cleaned[:10]
 
 
 if __name__ == "__main__":
-    ideas = generate_content_ideas()
-    print(json.dumps(ideas, indent=2, ensure_ascii=False))
+    print(json.dumps(generate_content_ideas(), indent=2, ensure_ascii=False))
