@@ -43,8 +43,12 @@ def find_due_reel(reels):
         slot = "evening"
 
     else:
-        # Manual workflow run
-        slot = "morning" if now.hour < 13 else "evening"
+        # Manual workflow runs use the same time boundary
+        # as the video generator.
+        slot = "morning" if (
+            now.hour < 13 or
+            (now.hour == 13 and now.minute < 30)
+        ) else "evening"
 
     expected_id = f"reel_{now.strftime('%Y%m%d')}_{slot}"
 
