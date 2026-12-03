@@ -22,6 +22,33 @@ def extract_json(content):
     return json.loads(content[start:end + 1])
 
 
+def request_script(api_key, prompt):
+    response = requests.post(
+        NVIDIA_API_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": NVIDIA_MODEL,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.45,
+            "max_tokens": 3500,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
+        timeout=150,
+    )
+    response.raise_for_status()
+    data = response.json()
+    message = data["choices"][0]["message"]
+    content = message.get("content")
+    if not content:
+        raise RuntimeError(
+            f"NVIDIA returned empty content. Finish reason: {data['choices'][0].get('finish_reason')}"
+        )
+    return extract_json(content)
+
+
 def generate_video_script(selected_topic):
     if not selected_topic.get("source_verified"):
         raise RuntimeError("Refusing to script a Reel without a verified source.")
@@ -89,38 +116,80 @@ Return ONLY valid JSON:
 }}
 """
 
-    response = requests.post(
-        NVIDIA_API_URL,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": NVIDIA_MODEL,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.45,
-            "max_tokens": 3500,
-            "chat_template_kwargs": {"enable_thinking": False},
-        },
-        timeout=150,
-    )
-    response.raise_for_status()
-
-    message = response.json()["choices"][0]["message"]
-    content = message.get("content")
-    if not content:
-        raise RuntimeError(
-            f"NVIDIA returned empty content. Finish reason: {response.json()['choices'][0].get('finish_reason')}"
-        )
-
-    script = extract_json(content)
+    script = request_script(api_key, prompt)
     scenes = script.get("scenes", [])
-    if not 6 <= len(scenes) <= 8:
-        raise RuntimeError("Script must contain 6-8 scenes.")
 
-    duration = sum(int(scene["duration"]) for scene in scenes)
+    def script_metrics(candidate):
+        candidate_scenes = candidate.get("scenes", [])
+        scene_duration = sum(int(scene.get("duration", 0)) for scene in candidate_scenes)
+        word_count = sum(
+            len(str(scene.get("narration", "")).split())
+            for scene in candidate_scenes
+        )
+        return candidate_scenes, scene_duration, word_count
+
+    scenes, duration, narration_words = script_metrics(script)
+
+    # Give the model one automatic correction attempt instead of failing the workflow
+    # when its first draft misses the Reel's duration or narration length.
+    if (
+        not 6 <= len(scenes) <= 8
+        or not 45 <= duration <= 60
+        or not 90 <= narration_words <= 145
+    ):
+        correction_prompt = f"""
+Revise this educational Reel script to satisfy every measurable requirement.
+Keep the same topic, source, accurate claims, and useful takeaway. Do not add
+unsupported facts or invented research details.
+
+The previous draft failed validation:
+- Scene count: {len(scenes)} (required 6-8)
+- Total scene duration: {duration} seconds (required 45-60)
+- Narration word count: {narration_words} (required 90-145)
+
+Return a complete corrected JSON script, not an explanation.
+Requirements:
+- Exactly 6 to 8 scenes.
+- Scene durations must be whole seconds and add up to 50-55 seconds.
+- Total narration must contain 100-125 spoken words.
+- Every scene needs narration, visual_prompt, and on_screen_text.
+- Preserve the supplied source and do not invent evidence.
+
+Original source and topic:
+{json.dumps(selected_topic, ensure_ascii=False)}
+
+Draft to correct:
+{json.dumps(script, ensure_ascii=False)}
+
+Use this JSON structure:
+{{
+  "title": "Short title",
+  "duration_seconds": 52,
+  "genre": "educational psychology",
+  "music_mood": "curious and thoughtful",
+  "source_note": "Source attribution",
+  "source_url": "",
+  "scenes": [
+    {{
+      "duration": 7,
+      "narration": "Natural spoken narration.",
+      "visual_prompt": "Detailed animated scene and character action.",
+      "on_screen_text": "Short key phrase"
+    }}
+  ]
+}}
+"""
+        script = request_script(api_key, correction_prompt)
+        scenes, duration, narration_words = script_metrics(script)
+
+    if not 6 <= len(scenes) <= 8:
+        raise RuntimeError(f"Script must contain 6-8 scenes. Got {len(scenes)}.")
     if not 45 <= duration <= 60:
-        raise RuntimeError(f"Script duration must be 45-60 seconds. Got {duration}.")
+        raise RuntimeError(f"Script duration must be 45-60 seconds after correction. Got {duration}.")
+    if not 90 <= narration_words <= 145:
+        raise RuntimeError(
+            f"Voiceover must contain 90-145 words after correction. Got {narration_words}."
+        )
 
     for scene in scenes:
         for key in ("narration", "visual_prompt", "on_screen_text"):
