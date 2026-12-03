@@ -1,6 +1,9 @@
 import logging
+import shutil
 import subprocess
 from pathlib import Path
+
+from motion_graphics import generate_motion_frames
 
 logger = logging.getLogger(__name__)
 
@@ -8,6 +11,55 @@ OUTPUT_DIR = Path("generated_scenes")
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 TRANSITION_SECONDS = 0.35
+
+
+def _run(command, label):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode:
+        details = (result.stderr or result.stdout or "Unknown FFmpeg error")[-5000:]
+        raise RuntimeError(f"{label} failed:\n{details}")
+
+
+def _render_animated_scene(scene, image_path, index):
+    image_path = Path(image_path)
+    if not image_path.exists():
+        raise FileNotFoundError(image_path)
+
+    duration = float(scene["duration"])
+    if duration <= TRANSITION_SECONDS:
+        raise ValueError("Every scene must be longer than the transition.")
+
+    frames_dir = OUTPUT_DIR / f"motion_scene_{index:02d}"
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    generate_motion_frames(scene, index, frames_dir)
+
+    clip_path = OUTPUT_DIR / f"clip_{index:02d}.mp4"
+    frame_pattern = str(frames_dir / "frame_%05d.png")
+
+    # The original AI illustration remains the background. A transparent,
+    # hand-animated character and moving visual accents are composited over it.
+    filter_graph = (
+        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+        "crop=1080:1920,fps=30,setsar=1[background];"
+        "[1:v]scale=1080:1920:flags=lanczos,fps=30[animation];"
+        "[background][animation]overlay=0:0:shortest=1,"
+        "format=yuv420p[out]"
+    )
+
+    command = [
+        "ffmpeg", "-y",
+        "-loop", "1", "-framerate", "30", "-i", str(image_path),
+        "-framerate", "15", "-i", frame_pattern,
+        "-filter_complex", filter_graph,
+        "-map", "[out]", "-t", str(duration),
+        "-an", "-c:v", "libx264", "-preset", "veryfast",
+        "-crf", "23", "-pix_fmt", "yuv420p", "-r", "30",
+        "-movflags", "+faststart", str(clip_path)
+    ]
+    _run(command, f"Animated scene {index}")
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    logger.info("Rendered animated character scene %s", index)
+    return clip_path
 
 
 def render_video(script, scene_images, output_file="generated_reel.mp4"):
@@ -18,45 +70,14 @@ def render_video(script, scene_images, output_file="generated_reel.mp4"):
     clips = []
     durations = []
 
-    for index, (scene, image_path) in enumerate(zip(scenes, scene_images)):
-        image_path = Path(image_path)
-        if not image_path.exists():
-            raise FileNotFoundError(image_path)
-
-        duration = float(scene["duration"])
-        if duration <= TRANSITION_SECONDS:
-            raise ValueError("Every scene must be longer than the transition.")
-
-        clip_path = OUTPUT_DIR / f"clip_{index:02d}.mp4"
-        # Alternate gentle push-in and pull-out movement, with a slow horizontal drift.
-        if index % 2 == 0:
-            zoom = "min(zoom+0.0022,1.16)"
-        else:
-            zoom = "if(eq(on,0),1.16,max(zoom-0.0022,1.0))"
-
-        vf = (
-            "scale=1080:1920:force_original_aspect_ratio=increase,"
-            "crop=1080:1920,"
-            f"zoompan=z='{zoom}':"
-            "x='iw/2-(iw/zoom/2)+sin(on/55)*28':"
-            "y='ih/2-(ih/zoom/2)+cos(on/65)*34':"
-            "d=1:s=1080x1920:fps=30,"
-            "setsar=1,format=yuv420p"
-        )
-
-        command = [
-            "ffmpeg", "-y", "-loop", "1", "-i", str(image_path),
-            "-t", str(duration), "-vf", vf,
-            "-an", "-c:v", "libx264", "-preset", "veryfast",
-            "-crf", "23", "-pix_fmt", "yuv420p",
-            "-r", "30", str(clip_path)
-        ]
-        subprocess.run(command, check=True, capture_output=True, text=True)
-        clips.append(clip_path)
-        durations.append(duration)
-        logger.info("Rendered moving scene %s/%s", index + 1, len(scenes))
+    for index, (scene, image_path) in enumerate(zip(scenes, scene_images), start=1):
+        clip = _render_animated_scene(scene, image_path, index)
+        clips.append(clip)
+        durations.append(float(scene["duration"]))
 
     output_path = Path(output_file)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
     if len(clips) == 1:
         command = [
             "ffmpeg", "-y", "-i", str(clips[0]),
@@ -90,11 +111,11 @@ def render_video(script, scene_images, output_file="generated_reel.mp4"):
             "-movflags", "+faststart", str(output_path)
         ]
 
-    subprocess.run(command, check=True, capture_output=True, text=True)
-    logger.info("Video rendered with motion and transitions: %s", output_path)
+    _run(command, "Final animated video render")
+    logger.info("Animated video rendered: %s", output_path)
     return str(output_path)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    print("ReelsPilot Video Renderer ready.")
+    print("ReelsPilot free animated video renderer ready.")
