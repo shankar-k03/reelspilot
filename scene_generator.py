@@ -22,16 +22,21 @@ def generate_scene_image(prompt, scene_number):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     full_prompt = f"""
-Create a high-quality cinematic vertical 9:16 image.
+Create one frame from a polished 2D animated educational explainer in vertical 9:16 format.
 
 Scene description: {prompt}
 
-Requirements:
-- Realistic professional product photography.
-- Vertical composition.
-- Clear subject and detailed environment.
-- Attractive cinematic lighting.
-- No text, captions, logos or watermarks.
+Visual identity:
+- High-quality hand-crafted 2D illustration and motion-graphics look.
+- Expressive original cartoon characters with consistent design, proportions and clothing.
+- Rich illustrated environments, clear foreground and background layers.
+- Warm, thoughtful educational documentary atmosphere.
+- Strong visual storytelling: show the idea through character action, objects,
+  visual metaphors, simple diagrams and meaningful details.
+- Cohesive color palette and clean professional composition across scenes.
+- Make the main action large and easy to understand on a phone screen.
+- No photorealistic product photography, no random stock-photo look.
+- No written words, captions, letters, logos or watermarks.
 """
 
     response = requests.post(
