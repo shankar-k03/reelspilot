@@ -12,9 +12,10 @@ jobs:
       - name: Install requests
         run: pip install requests
 
-      - name: Verify Instagram Login Token
+      - name: Verify Facebook Page Access Token
         env:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
         run: |
           python - <<'PY'
           import os
@@ -22,18 +23,19 @@ jobs:
           import sys
 
           token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
+          user_id = os.environ.get("INSTAGRAM_USER_ID", "").strip()
 
-          if not token:
-              print("FAILED: Instagram token is missing.")
+          if not token or not user_id:
+              print("FAILED: Token or Instagram User ID is missing.")
               sys.exit(1)
 
-          url = "https://graph.instagram.com/v27.0/me"
+          url = f"https://graph.facebook.com/v27.0/{user_id}"
 
           try:
               response = requests.get(
                   url,
                   params={
-                      "fields": "user_id,username",
+                      "fields": "id,username",
                       "access_token": token
                   },
                   timeout=30
@@ -41,14 +43,14 @@ jobs:
 
               data = response.json()
 
-              if response.ok and data.get("user_id"):
-                  print("SUCCESS: Instagram token accepted.")
-                  print("Username:", data.get("username"))
-                  print("Instagram User ID:", data.get("user_id"))
+              if response.ok and data.get("id"):
+                  print("SUCCESS: Facebook Page token accepted.")
+                  print("Instagram User ID:", data.get("id"))
+                  print("Username:", data.get("username", "Not returned"))
               else:
-                  print("FAILED: Instagram token check failed.")
+                  print("FAILED: Token verification failed.")
                   print("HTTP status:", response.status_code)
-                  print("Error:", data.get("error", {}).get("message", "Unknown error"))
+                  print("Error:", data.get("error", {}).get("message", "Unknown"))
                   print("Error code:", data.get("error", {}).get("code", "Unknown"))
                   sys.exit(1)
 
