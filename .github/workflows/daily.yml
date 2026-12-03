@@ -28,6 +28,7 @@ jobs:
       INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
       INSTAGRAM_API_VERSION: v27.0
       CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       PYTHONPATH: ${{ github.workspace }}
       SCHEDULE_CRON: ${{ github.event.schedule }}
 
