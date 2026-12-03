@@ -1,0 +1,96 @@
+name: Test Video Generation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
+      PYTHONPATH: ${{ github.workspace }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check required settings and music
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          if not os.getenv("NVIDIA_API_KEY"):
+              raise SystemExit("NVIDIA_API_KEY is missing.")
+          if not os.getenv("CLOUDFLARE_AI_URL"):
+              raise SystemExit("CLOUDFLARE_AI_URL is missing.")
+          tracks = list(Path("music").glob("*.mp3"))
+          if not tracks:
+              raise SystemExit("No MP3 music found in music/ folder.")
+          print(f"Configuration OK. Found {len(tracks)} music track(s).")
+          PY
+
+      - name: Generate and assemble test Reel (no publishing)
+        run: |
+          python - <<'PY'
+          import json
+          from content_research import generate_content_ideas
+          from topic_selector import select_best_topic
+          from script_writer import generate_video_script
+          from reel_assembler import assemble_reel
+
+          print("STEP 1: Generate gadget ideas...")
+          ideas = generate_content_ideas()
+          print(f"Generated {len(ideas)} ideas.")
+
+          print("\nSTEP 2: Select a topic...")
+          topic = select_best_topic(ideas, previous_topics=[])
+          print("Selected:", topic["topic"])
+
+          print("\nSTEP 3: Write the Reel script...")
+          script = generate_video_script(topic)
+          print("Title:", script.get("title"))
+          print("Duration:", script.get("duration_seconds"), "seconds")
+          print("Scenes:", len(script["scenes"]))
+
+          print("\nSTEP 4: Generate images, narration, subtitles, music and video...")
+          output = assemble_reel(script)
+          print("\nVIDEO_GENERATION_SUCCESS")
+          print("Video:", output)
+          print("Topic:", topic["topic"])
+          print("Script:", json.dumps(script, ensure_ascii=False))
+          PY
+
+      - name: Verify final MP4
+        run: |
+          test -s generated_scenes/final_reel.mp4
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 generated_scenes/final_reel.mp4
+          echo "FINAL VIDEO CHECK PASSED"
+
+      - name: Save test video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: reelspilot-test-reel
+          path: generated_scenes/final_reel.mp4
+          if-no-files-found: error
+          retention-days: 3
