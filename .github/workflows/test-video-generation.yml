@@ -25,9 +25,10 @@ jobs:
           python-version: "3.12"
 
       - name: Setup FFmpeg
-        uses: AnimMouse/setup-ffmpeg@v1
+        uses: FedericoCarboni/setup-ffmpeg@v3
         with:
-          version: 7.1
+          ffmpeg-version: release
+          github-token: ${{ github.token }}
 
       - name: Install Python dependencies
         run: |
