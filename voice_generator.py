@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import re
+import subprocess
 from pathlib import Path
 
 import edge_tts
@@ -8,6 +10,59 @@ import edge_tts
 logger = logging.getLogger(__name__)
 OUTPUT_DIR = Path("generated_scenes")
 OUTPUT_DIR.mkdir(exist_ok=True)
+
+
+def _estimate_word_timings(script, audio_file):
+    """Fallback timings when Edge TTS does not emit WordBoundary events."""
+    narration = " ".join(
+        scene["narration"].strip()
+        for scene in script["scenes"]
+        if scene.get("narration")
+    )
+    words = re.findall(r"\S+", narration)
+    if not words:
+        raise RuntimeError("No narration words available for subtitle timing.")
+
+    probe = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            str(audio_file)
+        ],
+        check=True,
+        capture_output=True,
+        text=True
+    )
+    total_duration = float(probe.stdout.strip())
+    if total_duration <= 0:
+        raise RuntimeError("Could not determine generated voice duration.")
+
+    # Weight longer words slightly more and add small pauses after punctuation.
+    weights = []
+    for word in words:
+        letters = re.sub(r"[^A-Za-z0-9]", "", word)
+        weight = max(1, len(letters)) ** 0.85
+        if re.search(r"[,.!?;:]$", word):
+            weight += 1.8
+        weights.append(weight)
+
+    total_weight = sum(weights)
+    timings = []
+    current = 0.0
+    for word, weight in zip(words, weights):
+        duration = total_duration * weight / total_weight
+        timings.append({
+            "text": word,
+            "start": current,
+            "duration": duration
+        })
+        current += duration
+
+    logger.warning(
+        "Edge TTS word boundaries unavailable; using estimated timings."
+    )
+    return timings
 
 
 async def generate_voice_async(script, output_file):
@@ -23,7 +78,8 @@ async def generate_voice_async(script, output_file):
         text=narration,
         voice="en-US-AriaNeural",
         rate="+5%",
-        volume="+0%"
+        volume="+0%",
+        boundary="WordBoundary"
     )
 
     word_timings = []
@@ -44,14 +100,15 @@ async def generate_voice_async(script, output_file):
         raise RuntimeError("Text-to-speech returned no audio.")
 
     Path(output_file).write_bytes(audio_bytes)
+
+    if not word_timings:
+        word_timings = _estimate_word_timings(script, output_file)
+
     timing_file = OUTPUT_DIR / "word_timings.json"
     timing_file.write_text(
         json.dumps(word_timings, ensure_ascii=False, indent=2),
         encoding="utf-8"
     )
-
-    if not word_timings:
-        raise RuntimeError("Text-to-speech returned no word timing data.")
 
     logger.info("Voiceover and %s word timings generated", len(word_timings))
     return str(output_file)
