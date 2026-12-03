@@ -32,7 +32,7 @@ def render_video(script, scene_images, output_file="generated_reel.mp4"):
         if index % 2 == 0:
             zoom = "min(zoom+0.0022,1.16)"
         else:
-            zoom = "if(eq(on,1),1.16,max(zoom-0.0022,1.0))"
+            zoom = "if(eq(on,0),1.16,max(zoom-0.0022,1.0))"
 
         vf = (
             "scale=1080:1920:force_original_aspect_ratio=increase,"
