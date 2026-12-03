@@ -3,6 +3,7 @@ import os
 
 import requests
 
+
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 NVIDIA_MODEL = os.getenv(
     "NVIDIA_MODEL",
@@ -22,6 +23,9 @@ def extract_json(content):
 
 
 def generate_video_script(selected_topic):
+    if not selected_topic.get("source_verified"):
+        raise RuntimeError("Refusing to script a Reel without a verified source.")
+
     api_key = os.getenv("NVIDIA_API_KEY")
     if not api_key:
         raise RuntimeError("NVIDIA_API_KEY is missing.")
@@ -123,6 +127,27 @@ Return ONLY valid JSON:
             if not str(scene.get(key, "")).strip():
                 raise RuntimeError(f"Scene is missing required field: {key}")
 
+    narration_words = sum(
+        len(str(scene["narration"]).split())
+        for scene in scenes
+    )
+    if not 90 <= narration_words <= 145:
+        raise RuntimeError(
+            f"Voiceover must contain 90-145 words for a 45-60 second Reel. "
+            f"Got {narration_words}."
+        )
+
+    verified_title = selected_topic.get(
+        "verified_source_title", selected_topic["source_title"]
+    )
+    verified_year = selected_topic.get(
+        "verified_source_year"
+    ) or selected_topic.get("source_year", "")
+    script["source_note"] = (
+        f"{verified_title} — {selected_topic['source_author']}"
+        + (f" ({verified_year})" if verified_year else "")
+    )
+    script["source_url"] = selected_topic.get("source_url", "")
     script["duration_seconds"] = duration
     return script
 
