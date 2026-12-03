@@ -4,6 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import requests
+from json_repair import repair_json
 
 from source_verifier import verify_source
 
@@ -26,18 +27,29 @@ CONTENT_PILLARS = [
 
 
 def extract_json(content):
-    content = content.strip()
-
+    content = str(content or "").strip()
     if content.startswith("```"):
         content = content.split("\n", 1)[1].rsplit("```", 1)[0].strip()
 
     start = content.find("{")
-    end = content.rfind("}")
-
-    if start == -1 or end == -1:
+    if start == -1:
         raise RuntimeError("NVIDIA did not return a JSON object.")
 
-    return json.loads(content[start:end + 1])
+    content = content[start:]
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        try:
+            repaired = repair_json(content, return_objects=True)
+            if isinstance(repaired, dict):
+                return repaired
+        except Exception as error:
+            raise RuntimeError(
+                "NVIDIA returned malformed or incomplete JSON; automatic repair failed."
+            ) from error
+        raise RuntimeError(
+            "NVIDIA returned malformed or incomplete JSON; no valid object could be recovered."
+        )
 
 
 def generate_content_ideas():
@@ -50,7 +62,7 @@ def generate_content_ideas():
 You are the research editor for a short-form educational channel.
 Today's date: {datetime.now(IST).date()}
 
-Generate 10 distinct, genuinely useful Instagram Reel ideas. The channel
+Generate 6 distinct, genuinely useful Instagram Reel ideas. The channel
 teaches one valuable idea in 60 seconds.
 
 Content pillars:
@@ -101,7 +113,7 @@ Return ONLY valid JSON:
             "model": NVIDIA_MODEL,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.5,
-            "max_tokens": 3500,
+            "max_tokens": 5000,
             "chat_template_kwargs": {"enable_thinking": False},
         },
         timeout=120,
@@ -118,8 +130,8 @@ Return ONLY valid JSON:
     data = extract_json(content)
     ideas = data.get("ideas", [])
 
-    if not isinstance(ideas, list) or len(ideas) < 5:
-        raise RuntimeError("NVIDIA generated too few educational ideas.")
+    if not isinstance(ideas, list) or len(ideas) < 3:
+        raise RuntimeError("NVIDIA generated fewer than 3 educational ideas.")
 
     required = (
         "topic", "category", "hook", "lesson", "evidence_type",
