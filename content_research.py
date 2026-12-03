@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from source_verifier import verify_source
+
 IST = ZoneInfo("Asia/Kolkata")
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 NVIDIA_MODEL = os.getenv(
@@ -134,10 +136,24 @@ Return ONLY valid JSON:
         idea["source_url"] = str(idea.get("source_url", "")).strip()
         cleaned.append(idea)
 
-    if len(cleaned) < 5:
-        raise RuntimeError("Too few ideas included complete source information.")
+    verified = []
+    for idea in cleaned:
+        result = verify_source(idea)
+        if not result:
+            print("Skipping unverified source:", idea.get("source_title", "unknown"))
+            continue
 
-    return cleaned[:10]
+        idea.update(result)
+        verified.append(idea)
+        print("Verified source:", idea["verified_source_title"])
+
+    if not verified:
+        raise RuntimeError(
+            "No educational ideas had independently verified sources. "
+            "No unsupported Reel will be generated."
+        )
+
+    return verified[:10]
 
 
 if __name__ == "__main__":
