@@ -64,13 +64,13 @@ def generate_daily_reel():
     uploaded = False
 
     try:
-        # 1. Generate daily product topic ideas and select one.
+        # 1. Research and select an educational topic.
         topic = run_daily_content()
 
-        # 2. Write the Reel script using NVIDIA.
+        # 2. Write an evidence-led educational Reel script using NVIDIA.
         script = generate_video_script(topic)
 
-        # 3. Assemble images, video, narration, subtitles and music.
+        # 3. Assemble animated explainer visuals, narration, subtitles and music.
         logger.info("Creating Reel: %s", topic["topic"])
         video_path = Path(assemble_reel(script))
 
@@ -93,8 +93,10 @@ def generate_daily_reel():
         caption = (
             f"{script.get('title', topic['topic'])}\n\n"
             f"{topic['hook']}\n\n"
-            "#gadgets #technology #techfinds "
-            "#innovation #productdiscovery"
+            f"Source: {script.get('source_note', topic.get('source_title', ''))}\n"
+            f"{script.get('source_url') or topic.get('source_url') or ''}\n\n"
+            "#LearnSomethingNew #Psychology #BookSummary "
+            "#PersonalGrowth #Knowledge"
         )
 
         db.table("reelspilot_queue").insert({
