@@ -2,3 +2,4 @@ requests
 supabase
 Pillow
 python-dotenv
+edge-tts
