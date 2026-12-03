@@ -16,7 +16,7 @@ def _ass_time(seconds):
 
 
 def _escape_ass(text):
-    return str(text).replace("\\", r"\\").replace("{", r"\\{").replace("}", r"\\}")
+    return str(text).replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}")
 
 
 def create_subtitle_file(script, output_file="generated_scenes/subtitles.ass"):
@@ -91,7 +91,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def burn_subtitles(video_file, subtitle_file, output_file):
     subtitle_path = Path(subtitle_file).resolve().as_posix()
-    subtitle_path = subtitle_path.replace(":", r"\\:").replace("'", r"\\'")
+    subtitle_path = subtitle_path.replace(":", r"\:").replace("'", r"\\'")
     command = [
         "ffmpeg", "-y", "-i", video_file,
         "-vf", f"ass='{subtitle_path}'",
