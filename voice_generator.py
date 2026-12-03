@@ -88,13 +88,22 @@ async def generate_voice_async(script, output_file):
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
             audio_bytes.extend(chunk["data"])
-        elif chunk["type"] == "WordBoundary":
-            data = chunk["data"]
-            word_timings.append({
-                "text": data.get("text", ""),
-                "start": float(data["offset"]) / 10_000_000,
-                "duration": float(data["duration"]) / 10_000_000
-            })
+        elif chunk.get("type") == "WordBoundary":
+            # edge-tts versions may expose timing fields directly on the
+            # event, while some versions wrap them in a "data" dictionary.
+            data = chunk.get("data")
+            if not isinstance(data, dict):
+                data = chunk
+
+            text = data.get("text", "")
+            offset = data.get("offset")
+            duration = data.get("duration")
+            if text and offset is not None and duration is not None:
+                word_timings.append({
+                    "text": text,
+                    "start": float(offset) / 10_000_000,
+                    "duration": float(duration) / 10_000_000
+                })
 
     if not audio_bytes:
         raise RuntimeError("Text-to-speech returned no audio.")
