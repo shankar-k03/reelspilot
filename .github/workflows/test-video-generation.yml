@@ -59,7 +59,7 @@ jobs:
           from script_writer import generate_video_script
           from reel_assembler import assemble_reel
 
-          print("STEP 1: Generate gadget ideas...")
+          print("STEP 1: Generate educational ideas...")
           ideas = generate_content_ideas()
           print(f"Generated {len(ideas)} ideas.")
 
@@ -73,7 +73,7 @@ jobs:
           print("Duration:", script.get("duration_seconds"), "seconds")
           print("Scenes:", len(script["scenes"]))
 
-          print("\nSTEP 4: Generate images, narration, subtitles, music and video...")
+          print("\nSTEP 4: Generate illustrated scenes, narration, subtitles, music and video...")
           output = assemble_reel(script)
           print("\nVIDEO_GENERATION_SUCCESS")
           print("Video:", output)
