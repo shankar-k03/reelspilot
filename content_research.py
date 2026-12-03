@@ -9,7 +9,7 @@ IST = ZoneInfo("Asia/Kolkata")
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 NVIDIA_MODEL = os.getenv(
     "NVIDIA_MODEL",
-    "nvidia/nemotron-3-nano-30b-a3b"
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
 )
 
 PRODUCT_CATEGORIES = [
