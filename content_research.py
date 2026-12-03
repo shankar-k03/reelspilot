@@ -88,12 +88,18 @@ Return ONLY valid JSON in this format:
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.7,
             "max_tokens": 2500,
+            "chat_template_kwargs": {"enable_thinking": False},
         },
         timeout=120,
     )
     response.raise_for_status()
 
-    content = response.json()["choices"][0]["message"]["content"]
+    message = response.json()["choices"][0]["message"]
+    content = message.get("content")
+    if not content:
+        raise RuntimeError(
+            f"NVIDIA returned empty content. Finish reason: {response.json()['choices'][0].get('finish_reason')}"
+        )
     data = extract_json(content)
     ideas = data.get("ideas", [])
 
