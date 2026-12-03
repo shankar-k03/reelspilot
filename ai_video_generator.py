@@ -1,4 +1,3 @@
-
 import logging
 import os
 import shutil
@@ -56,8 +55,8 @@ def generate_daily_reel():
         logger.info("This Reel already exists. Skipping.")
         return
 
-    if not os.getenv("OPENROUTER_API_KEY"):
-        raise RuntimeError("OPENROUTER_API_KEY is missing.")
+    if not os.getenv("NVIDIA_API_KEY"):
+        raise RuntimeError("NVIDIA_API_KEY is missing.")
 
     if not list(Path("music").glob("*.mp3")):
         raise RuntimeError("No MP3 music found in the music folder.")
@@ -65,15 +64,14 @@ def generate_daily_reel():
     uploaded = False
 
     try:
-        # 1. Research fresh product topics.
+        # 1. Generate daily product topic ideas and select one.
         topic = run_daily_content()
 
-        # 2. Write the video script.
+        # 2. Write the Reel script using NVIDIA.
         script = generate_video_script(topic)
 
         # 3. Assemble images, video, narration, subtitles and music.
         logger.info("Creating Reel: %s", topic["topic"])
-
         video_path = Path(assemble_reel(script))
 
         if not video_path.exists():
@@ -81,7 +79,6 @@ def generate_daily_reel():
 
         # 4. Upload the final video to Supabase.
         storage = db.storage.from_(BUCKET)
-
         storage.upload(
             filename,
             video_path.read_bytes(),
@@ -90,7 +87,6 @@ def generate_daily_reel():
                 "upsert": "true"
             }
         )
-
         uploaded = True
 
         # 5. Save the Reel in the existing publishing queue.
@@ -120,17 +116,14 @@ def generate_daily_reel():
         )
 
     except Exception:
-        # Remove an uploaded file if queue insertion failed.
         if uploaded:
             try:
                 db.storage.from_(BUCKET).remove([filename])
             except Exception:
                 logger.exception("Could not remove orphaned upload.")
-
         raise
 
     finally:
-        # Keep temporary generated media out of the runner.
         shutil.rmtree("generated_scenes", ignore_errors=True)
 
 
