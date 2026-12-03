@@ -9,38 +9,32 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Install requests
         run: pip install requests
 
-      - name: Verify Instagram token
+      - name: Test Instagram System User Token
         env:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
         run: |
-          python -c '
+          python - <<'PY'
           import os
           import requests
           import sys
 
           token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
+          user_id = os.environ.get("INSTAGRAM_USER_ID", "").strip()
 
-          print("Token length:", len(token))
-          print("Contains whitespace:", any(c.isspace() for c in token))
-          print("Has Bearer prefix:", token.startswith("Bearer "))
-          print("Has quotation marks:", token.startswith("\"") or token.startswith("\047"))
-
-          if not token:
-              print("FAILED: Token is missing.")
+          if not token or not user_id:
+              print("FAILED: Token or Instagram User ID is missing.")
               sys.exit(1)
 
+          url = f"https://graph.facebook.com/v27.0/{user_id}"
+
           response = requests.get(
-              "https://graph.instagram.com/v27.0/me",
+              url,
               params={
-                  "fields": "user_id,username",
+                  "fields": "id,username",
                   "access_token": token
               },
               timeout=30
@@ -48,13 +42,14 @@ jobs:
 
           data = response.json()
 
-          if response.ok and data.get("user_id"):
-              print("SUCCESS: Instagram token is valid.")
-              print("Instagram account:", data.get("username"))
-              print("Account ID:", data.get("user_id"))
+          if response.ok and data.get("id"):
+              print("SUCCESS: Token accepted.")
+              print("Instagram username:", data.get("username"))
+              print("Instagram account ID:", data.get("id"))
           else:
-              print("FAILED: Instagram rejected the token.")
+              print("FAILED: Instagram account access check failed.")
               print("HTTP status:", response.status_code)
               print("Error:", data.get("error", {}).get("message", "Unknown error"))
+              print("Error code:", data.get("error", {}).get("code", "Unknown"))
               sys.exit(1)
-          '
+          PY
