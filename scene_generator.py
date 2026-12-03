@@ -34,7 +34,10 @@ Visual identity:
 - Strong visual storytelling: show the idea through character action, objects,
   visual metaphors, simple diagrams and meaningful details.
 - Cohesive color palette and clean professional composition across scenes.
-- Make the main action large and easy to understand on a phone screen.
+- Compose this as a BACKGROUND PLATE for a separate animated character layer.
+- Show the environment, objects and visual metaphor; leave the lower-middle foreground visually clear.
+- Avoid drawing a large full-body human character in the foreground because the video renderer adds a moving animated character separately.
+- Make important props large and easy to understand on a phone screen.
 - No photorealistic product photography, no random stock-photo look.
 - No written words, captions, letters, logos or watermarks.
 """
