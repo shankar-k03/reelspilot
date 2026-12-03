@@ -55,7 +55,7 @@ def _year_matches(supplied, verified, tolerance):
 def _verify_research(idea):
     doi = str(idea.get("source_doi") or "").strip()
     if doi:
-        doi = re.sub(r"^https?://(dx\\.)?doi\\.org/", "", doi, flags=re.I)
+        doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi, flags=re.I)
         response = requests.get(
             "https://api.crossref.org/works/" + quote(doi, safe="/"),
             headers=HEADERS, timeout=TIMEOUT,
@@ -205,12 +205,13 @@ def _verify_book(idea):
 def verify_source(idea):
     """Return independently matched bibliographic metadata, or None."""
     evidence_type = str(idea.get("evidence_type", "")).lower().strip()
+    category = str(idea.get("category", "")).lower().strip()
     try:
-        if evidence_type in {"research", "study", "experiment", "paper", "journal article"}:
-            return _verify_research(idea)
-        if evidence_type in {"book", "book_summary", "book summary"}:
+        if "book" in evidence_type or category in {"book", "book_summary", "book summary"}:
             return _verify_book(idea)
-        print("Unsupported evidence type:", repr(evidence_type))
+        if any(word in evidence_type for word in ("research", "study", "experiment", "paper")):
+            return _verify_research(idea)
+        print("Unsupported evidence type:", repr(evidence_type), "category:", repr(category))
     except (requests.RequestException, ValueError, KeyError, TypeError) as error:
         print("Source verification lookup failed:", str(error))
     return None
