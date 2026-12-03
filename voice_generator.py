@@ -19,7 +19,7 @@ def _estimate_word_timings(script, audio_file):
         for scene in script["scenes"]
         if scene.get("narration")
     )
-    words = re.findall(r"\\S+", narration)
+    words = re.findall(r"\S+", narration)
     if not words:
         raise RuntimeError("No narration words available for subtitle timing.")
 
