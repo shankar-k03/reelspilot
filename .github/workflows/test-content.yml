@@ -1,0 +1,55 @@
+name: Test Content Generation
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-content:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependency
+        run: python -m pip install requests
+
+      - name: Test research, topic selection and script writing
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          from content_research import generate_content_ideas
+          from topic_selector import select_best_topic
+          from script_writer import generate_video_script
+
+          print("STEP 1: Generating gadget ideas with NVIDIA...")
+          ideas = generate_content_ideas()
+          print(f"SUCCESS: Generated {len(ideas)} ideas.")
+          for number, idea in enumerate(ideas, 1):
+              print(f"{number}. {idea.get('topic', 'Untitled')}")
+
+          print("\nSTEP 2: Selecting the best topic...")
+          selected = select_best_topic(ideas, previous_topics=[])
+          print(json.dumps(selected, indent=2, ensure_ascii=False))
+
+          print("\nSTEP 3: Writing the Reel script...")
+          script = generate_video_script(selected)
+          print("\nSUCCESS: Script generated.")
+          print("Title:", script.get("title"))
+          print("Duration:", script.get("duration_seconds"), "seconds")
+          print("Scenes:", len(script.get("scenes", [])))
+          print("Music mood:", script.get("music_mood"))
+
+          for number, scene in enumerate(script["scenes"], 1):
+              print(f"\nScene {number} ({scene['duration']} sec)")
+              print("Narration:", scene.get("narration", ""))
+              print("Visual:", scene.get("visual_prompt", ""))
+
+          print("\nCONTENT GENERATION TEST PASSED.")
+          PY
