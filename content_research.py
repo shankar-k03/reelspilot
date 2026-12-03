@@ -1,4 +1,3 @@
-
 import json
 import os
 from datetime import datetime
@@ -7,6 +6,11 @@ from zoneinfo import ZoneInfo
 import requests
 
 IST = ZoneInfo("Asia/Kolkata")
+NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+NVIDIA_MODEL = os.getenv(
+    "NVIDIA_MODEL",
+    "nvidia/nemotron-3-nano-30b-a3b"
+)
 
 PRODUCT_CATEGORIES = [
     "Useful gadgets",
@@ -18,31 +22,46 @@ PRODUCT_CATEGORIES = [
 ]
 
 
+def extract_json(content):
+    content = content.strip()
+
+    if content.startswith("```"):
+        content = content.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+
+    start = content.find("{")
+    end = content.rfind("}")
+
+    if start == -1 or end == -1:
+        raise RuntimeError("NVIDIA did not return a JSON object.")
+
+    return json.loads(content[start:end + 1])
+
+
 def generate_content_ideas():
-    api_key = os.getenv("OPENROUTER_API_KEY")
+    api_key = os.getenv("NVIDIA_API_KEY")
 
     if not api_key:
-        raise RuntimeError("OPENROUTER_API_KEY is missing.")
+        raise RuntimeError("NVIDIA_API_KEY is missing.")
 
     prompt = f"""
 You are a product discovery content researcher.
 
 Today's date: {datetime.now(IST).date()}
 
-Generate 10 unique Instagram Reel ideas about real
+Generate 10 distinct Instagram Reel ideas about real-world
 products, gadgets and technology.
 
 Categories:
 {", ".join(PRODUCT_CATEGORIES)}
 
 Requirements:
-- Interesting and useful topics.
-- Suitable for 30-60 second videos.
-- Avoid fictional products and unsupported claims.
+- Choose useful, interesting topics suitable for 30-60 second videos.
+- Prefer identifiable products or established technology.
+- Do not invent products, prices, specifications, launch dates or claims.
+- If a topic's factual details are uncertain, keep the idea general.
 - Avoid generic repeated topics.
-- Include a strong video hook.
-- Include potential affiliate relevance.
-- Do not invent prices or product specifications.
+- Include a strong opening hook and affiliate relevance.
+- Return exactly 10 ideas when possible.
 
 Return ONLY valid JSON in this format:
 {{
@@ -59,47 +78,31 @@ Return ONLY valid JSON in this format:
 """
 
     response = requests.post(
-        "https://openrouter.ai/api/v1/chat/completions",
+        NVIDIA_API_URL,
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         },
         json={
-            "model": os.getenv(
-                "OPENROUTER_MODEL",
-                "openai/gpt-oss-20b:free"
-            ),
-            "messages": [
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            "temperature": 0.8,
+            "model": NVIDIA_MODEL,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.7,
+            "max_tokens": 2500,
         },
-        timeout=90,
+        timeout=120,
     )
-
     response.raise_for_status()
 
     content = response.json()["choices"][0]["message"]["content"]
-
-    content = content.strip()
-
-    if content.startswith("```"):
-        content = content.split("\n", 1)[1].rsplit("```", 1)[0]
-
-    data = json.loads(content)
-
+    data = extract_json(content)
     ideas = data.get("ideas", [])
 
-    if len(ideas) < 5:
-        raise RuntimeError("AI generated too few content ideas.")
+    if not isinstance(ideas, list) or len(ideas) < 5:
+        raise RuntimeError("NVIDIA generated too few content ideas.")
 
     return ideas[:10]
 
 
 if __name__ == "__main__":
     ideas = generate_content_ideas()
-
     print(json.dumps(ideas, indent=2, ensure_ascii=False))
