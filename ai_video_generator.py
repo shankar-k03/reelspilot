@@ -1,14 +1,18 @@
 
+import logging
 import os
-import requests
-import subprocess
-import base64
+import shutil
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from PIL import Image
-from io import BytesIO
+
 from database import get_database
+from daily_content import run_daily_content
+from script_writer import generate_video_script
+from reel_assembler import assemble_reel
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 BUCKET = "reels-queue"
 IST = ZoneInfo("Asia/Kolkata")
@@ -23,10 +27,11 @@ def get_time_slot():
     if schedule == "30 12 * * *":
         return "evening"
 
-    # Manual workflow runs use the current India time.
     now = datetime.now(IST)
-    return "morning" if now.hour < 13 or (
-        now.hour == 13 and now.minute < 30
+
+    return "morning" if (
+        now.hour < 13 or
+        (now.hour == 13 and now.minute < 30)
     ) else "evening"
 
 
@@ -48,119 +53,85 @@ def generate_daily_reel():
     )
 
     if existing.data:
-        print(f"{slot.capitalize()} Reel already exists. Skipping.")
+        logger.info("This Reel already exists. Skipping.")
         return
 
-    worker_url = os.environ.get("CLOUDFLARE_AI_URL")
+    if not os.getenv("OPENROUTER_API_KEY"):
+        raise RuntimeError("OPENROUTER_API_KEY is missing.")
 
-    if not worker_url:
-        raise RuntimeError("CLOUDFLARE_AI_URL is missing.")
+    if not list(Path("music").glob("*.mp3")):
+        raise RuntimeError("No MP3 music found in the music folder.")
 
-    prompt = (
-        "Vertical cinematic photography, peaceful mountain landscape at sunrise, "
-        "golden sunlight, mist flowing through green mountains, ultra realistic, "
-        "beautiful composition, inspiring atmosphere, cinematic color grading, "
-        "no text, no watermark"
-    )
-
-    image_path = Path("daily_image.jpg")
-    video_path = Path(filename)
+    uploaded = False
 
     try:
-        print(f"Generating {slot} Reel through Cloudflare...")
+        # 1. Research fresh product topics.
+        topic = run_daily_content()
 
-        response = requests.post(
-            worker_url.rstrip("/"),
-            json={"prompt": prompt},
-            timeout=180
-        )
-        response.raise_for_status()
+        # 2. Write the video script.
+        script = generate_video_script(topic)
 
-        encoded_data = response.content.decode("utf-8").strip()
+        # 3. Assemble images, video, narration, subtitles and music.
+        logger.info("Creating Reel: %s", topic["topic"])
 
-        if encoded_data.startswith("data:"):
-            encoded_data = encoded_data.split(",", 1)[1]
+        video_path = Path(assemble_reel(script))
 
-        image_bytes = base64.b64decode(encoded_data)
+        if not video_path.exists():
+            raise RuntimeError("Video assembly produced no file.")
 
-        image = Image.open(BytesIO(image_bytes))
-        image.load()
-        image = image.convert("RGB")
-        image.save(image_path, format="JPEG", quality=95)
-
-        print("Creating Reel with FFmpeg...")
-
-        video_filter = (
-            "scale=1080:1920:force_original_aspect_ratio=increase,"
-            "crop=1080:1920,"
-            "zoompan=z='min(zoom+0.0005,1.12)':"
-            "x='iw/2-(iw/zoom/2)':"
-            "y='ih/2-(ih/zoom/2)':"
-            "d=125:s=1080x1920:fps=25,"
-            "format=yuv420p"
-        )
-
-        command = [
-            "ffmpeg", "-y",
-            "-loop", "1",
-            "-i", str(image_path),
-            "-vf", video_filter,
-            "-t", "5",
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart",
-            str(video_path)
-        ]
-
-        subprocess.run(command, check=True, timeout=180)
-
-        print("Uploading video to private Supabase Storage...")
-
-        video_bytes = video_path.read_bytes()
-
+        # 4. Upload the final video to Supabase.
         storage = db.storage.from_(BUCKET)
 
         storage.upload(
             filename,
-            video_bytes,
+            video_path.read_bytes(),
             file_options={
                 "content-type": "video/mp4",
                 "upsert": "true"
             }
         )
 
-        signed_result = storage.create_signed_url(filename, 86400)
-        signed_url = (
-            signed_result.get("signedURL")
-            or signed_result.get("signedUrl")
-        )
+        uploaded = True
 
-        if not signed_url:
-            raise RuntimeError(
-                f"Could not create signed video URL: {signed_result}"
-            )
+        # 5. Save the Reel in the existing publishing queue.
+        caption = (
+            f"{script.get('title', topic['topic'])}\n\n"
+            f"{topic['hook']}\n\n"
+            "#gadgets #technology #techfinds "
+            "#innovation #productdiscovery"
+        )
 
         db.table("reelspilot_queue").insert({
             "id": reel_id,
             "video_filename": filename,
-            "caption": (
-                "Small steps every day. Keep growing. "
-                "🌱 #motivation #growth"
-            ),
+            "caption": caption,
             "scheduled_date": today,
             "status": "pending",
             "attempts": 0,
             "storage_path": filename,
-            "public_url": signed_url,
+            "public_url": "",
             "deleted_from_storage": False
         }).execute()
 
-        print(f"{slot.capitalize()} Reel generated and queued: {reel_id}")
+        logger.info(
+            "%s Reel successfully generated and queued: %s",
+            slot.capitalize(),
+            reel_id
+        )
+
+    except Exception:
+        # Remove an uploaded file if queue insertion failed.
+        if uploaded:
+            try:
+                db.storage.from_(BUCKET).remove([filename])
+            except Exception:
+                logger.exception("Could not remove orphaned upload.")
+
+        raise
 
     finally:
-        image_path.unlink(missing_ok=True)
-        video_path.unlink(missing_ok=True)
+        # Keep temporary generated media out of the runner.
+        shutil.rmtree("generated_scenes", ignore_errors=True)
 
 
 if __name__ == "__main__":
