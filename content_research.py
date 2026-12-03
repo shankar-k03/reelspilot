@@ -52,6 +52,57 @@ def extract_json(content):
         )
 
 
+def get_verified_fallback_ideas():
+    """
+    Small editorial fallback list. Every item still goes through the same
+    independent Crossref DOI verification; nothing is trusted just because
+    it appears in this list.
+    """
+    candidates = [
+        {
+            "topic": "Make Your Goals Easier with If-Then Plans",
+            "category": "psychology",
+            "hook": "Want to follow through on a goal? Decide exactly when and where you'll act.",
+            "lesson": "An implementation intention links a situation to a specific action, such as: if it is 7 PM, then I will study for 20 minutes.",
+            "evidence_type": "research",
+            "source_title": "Implementation intentions: Strong effects of simple plans",
+            "source_author": "Peter M. Gollwitzer and Paschal Sheeran",
+            "source_year": 2006,
+            "source_doi": "10.1016/S0065-2601(06)38002-1",
+            "source_url": "https://doi.org/10.1016/S0065-2601(06)38002-1",
+            "evidence_note": "A review of research on implementation intentions reports that forming specific if-then plans can improve goal achievement. It does not mean every plan succeeds."
+        },
+        {
+            "topic": "Why We Often Overestimate Our Own Knowledge",
+            "category": "psychology",
+            "hook": "Sometimes the less we know, the harder it is to spot what we're missing.",
+            "lesson": "The Dunning-Kruger paper examined how people's ability to assess their own performance can vary with their actual skill. Use feedback and practice rather than assuming confidence equals competence.",
+            "evidence_type": "research",
+            "source_title": "Unskilled and unaware of it: How difficulties in recognizing one's own incompetence lead to inflated self-assessments",
+            "source_author": "Justin Kruger and David Dunning",
+            "source_year": 1999,
+            "source_doi": "10.1037/0022-3514.77.6.1121",
+            "source_url": "https://doi.org/10.1037/0022-3514.77.6.1121",
+            "evidence_note": "The paper studied how people assessed their own performance across tasks. Explain its findings carefully; do not claim that everyone who is confident is incompetent."
+        }
+    ]
+
+    verified = []
+    for idea in candidates:
+        try:
+            result = verify_source(idea)
+        except Exception as error:
+            print("Fallback source verification error:", str(error))
+            result = None
+        if result:
+            idea.update(result)
+            verified.append(idea)
+            print("Verified fallback source:", idea["verified_source_title"])
+        else:
+            print("Fallback source did not pass verification:", idea["source_title"])
+    return verified
+
+
 def generate_content_ideas():
     api_key = os.getenv("NVIDIA_API_KEY")
 
@@ -158,6 +209,10 @@ Return ONLY valid JSON:
         idea.update(result)
         verified.append(idea)
         print("Verified source:", idea["verified_source_title"])
+
+    if not verified:
+        print("AI-suggested sources did not pass verification. Trying the small DOI-verified fallback list.")
+        verified = get_verified_fallback_ideas()
 
     if not verified:
         raise RuntimeError(
