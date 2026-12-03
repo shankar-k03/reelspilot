@@ -1,0 +1,72 @@
+name: Test NVIDIA API
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-nvidia:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requests
+        run: python -m pip install requests
+
+      - name: Test NVIDIA model
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          api_key = os.getenv("NVIDIA_API_KEY")
+          if not api_key:
+              raise SystemExit("FAILED: NVIDIA_API_KEY secret is missing.")
+
+          url = "https://integrate.api.nvidia.com/v1/chat/completions"
+          model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+
+          payload = {
+              "model": model,
+              "messages": [
+                  {
+                      "role": "user",
+                      "content": "Reply with exactly this sentence: NVIDIA API connection successful."
+                  }
+              ],
+              "max_tokens": 256,
+              "temperature": 0.2,
+              "stream": False,
+              "chat_template_kwargs": {"enable_thinking": False}
+          }
+
+          response = requests.post(
+              url,
+              headers={
+                  "Authorization": f"Bearer {api_key}",
+                  "Accept": "application/json",
+                  "Content-Type": "application/json"
+              },
+              json=payload,
+              timeout=120
+          )
+
+          if not response.ok:
+              print("FAILED: NVIDIA API returned HTTP", response.status_code)
+              print(response.text[:2000])
+              raise SystemExit(1)
+
+          data = response.json()
+          answer = data["choices"][0]["message"].get("content", "").strip()
+
+          if not answer:
+              raise SystemExit("FAILED: NVIDIA returned an empty response.")
+
+          print("SUCCESS: NVIDIA API key works.")
+          print("Model:", model)
+          print("Model response:", answer)
+          PY
