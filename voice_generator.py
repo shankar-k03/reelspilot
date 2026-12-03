@@ -13,13 +13,13 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 
 
 def _estimate_word_timings(script, audio_file):
-    """Fallback timings when Edge TTS does not emit WordBoundary events."""
+    """Estimate subtitle timings from the actual generated audio duration."""
     narration = " ".join(
         scene["narration"].strip()
         for scene in script["scenes"]
         if scene.get("narration")
     )
-    words = re.findall(r"\S+", narration)
+    words = re.findall(r"\\S+", narration)
     if not words:
         raise RuntimeError("No narration words available for subtitle timing.")
 
@@ -38,7 +38,6 @@ def _estimate_word_timings(script, audio_file):
     if total_duration <= 0:
         raise RuntimeError("Could not determine generated voice duration.")
 
-    # Weight longer words slightly more and add small pauses after punctuation.
     weights = []
     for word in words:
         letters = re.sub(r"[^A-Za-z0-9]", "", word)
@@ -60,7 +59,7 @@ def _estimate_word_timings(script, audio_file):
         current += duration
 
     logger.warning(
-        "Edge TTS word boundaries unavailable; using estimated timings."
+        "Using estimated word timings based on the generated voice duration."
     )
     return timings
 
@@ -78,40 +77,18 @@ async def generate_voice_async(script, output_file):
         text=narration,
         voice="en-US-AriaNeural",
         rate="+5%",
-        volume="+0%",
-        boundary="WordBoundary"
+        volume="+0%"
     )
 
-    word_timings = []
-    audio_bytes = bytearray()
+    # Use Edge TTS's save method instead of parsing stream chunks.
+    # This avoids crashes when a chunk has no "data" field.
+    await communicate.save(str(output_file))
 
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_bytes.extend(chunk["data"])
-        elif chunk.get("type") == "WordBoundary":
-            # edge-tts versions may expose timing fields directly on the
-            # event, while some versions wrap them in a "data" dictionary.
-            data = chunk.get("data")
-            if not isinstance(data, dict):
-                data = chunk
-
-            text = data.get("text", "")
-            offset = data.get("offset")
-            duration = data.get("duration")
-            if text and offset is not None and duration is not None:
-                word_timings.append({
-                    "text": text,
-                    "start": float(offset) / 10_000_000,
-                    "duration": float(duration) / 10_000_000
-                })
-
-    if not audio_bytes:
+    audio_path = Path(output_file)
+    if not audio_path.exists() or audio_path.stat().st_size == 0:
         raise RuntimeError("Text-to-speech returned no audio.")
 
-    Path(output_file).write_bytes(audio_bytes)
-
-    if not word_timings:
-        word_timings = _estimate_word_timings(script, output_file)
+    word_timings = _estimate_word_timings(script, audio_path)
 
     timing_file = OUTPUT_DIR / "word_timings.json"
     timing_file.write_text(
@@ -119,7 +96,7 @@ async def generate_voice_async(script, output_file):
         encoding="utf-8"
     )
 
-    logger.info("Voiceover and %s word timings generated", len(word_timings))
+    logger.info("Voiceover and %s estimated word timings generated", len(word_timings))
     return str(output_file)
 
 
