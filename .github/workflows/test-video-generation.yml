@@ -37,6 +37,35 @@ jobs:
       - name: Validate Python files
         run: python -m compileall -q .
 
+      - name: Smoke-test free character animation
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          from video_renderer import render_video
+
+          Path("generated_scenes").mkdir(exist_ok=True)
+          background = Image.new("RGB", (540, 960), (36, 55, 82))
+          draw = ImageDraw.Draw(background)
+          draw.ellipse((80, 180, 460, 560), fill=(70, 105, 150))
+          background.save("generated_scenes/animation_test.jpg")
+
+          script = {
+              "scenes": [{
+                  "duration": 2,
+                  "visual_prompt": "A person thinking about psychology and reading a book."
+              }]
+          }
+          output = render_video(
+              script,
+              ["generated_scenes/animation_test.jpg"],
+              "generated_scenes/animation_smoke_test.mp4"
+          )
+          if not Path(output).exists() or Path(output).stat().st_size < 10000:
+              raise SystemExit("Animated scene smoke test did not produce a valid video.")
+          print("FREE_CHARACTER_ANIMATION_SMOKE_TEST_PASSED")
+          PY
+
       - name: Check required settings and music
         run: |
           python - <<'PY'
