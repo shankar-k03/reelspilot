@@ -190,14 +190,31 @@ Use this JSON structure:
         script = request_script(api_key, correction_prompt)
         scenes, duration, narration_words = script_metrics(script)
 
-    # Models sometimes miss the duration target by one or two seconds.
-    # Correct small timing drift locally instead of wasting a full generation run.
-    if 6 <= len(scenes) <= 8 and 43 <= duration < 45:
-        scenes[-1]["duration"] = int(scenes[-1].get("duration", 0)) + (45 - duration)
+    # Normalize modest timing drift locally. The model can return a valid
+    # narration and scene list whose visual timings add up to only 38-44 sec.
+    # Distribute the missing seconds across scenes rather than failing the run
+    # or stretching only the final shot.
+    if 6 <= len(scenes) <= 8 and 30 <= duration < 45:
+        seconds_to_add = 45 - duration
+        for index in range(seconds_to_add):
+            scene_index = index % len(scenes)
+            scenes[scene_index]["duration"] = int(
+                scenes[scene_index].get("duration", 0)
+            ) + 1
         duration = sum(int(scene.get("duration", 0)) for scene in scenes)
         script["scenes"] = scenes
-    elif 6 <= len(scenes) <= 8 and 60 < duration <= 62:
-        scenes[-1]["duration"] = int(scenes[-1].get("duration", 0)) - (duration - 60)
+        logging_message = (
+            f"Adjusted scene timing from {duration - seconds_to_add} "
+            f"to {duration} seconds to meet the minimum Reel duration."
+        )
+        print(logging_message)
+    elif 6 <= len(scenes) <= 8 and 60 < duration <= 65:
+        seconds_to_remove = duration - 60
+        for index in range(seconds_to_remove):
+            scene_index = len(scenes) - 1 - (index % len(scenes))
+            current = int(scenes[scene_index].get("duration", 0))
+            if current > 3:
+                scenes[scene_index]["duration"] = current - 1
         duration = sum(int(scene.get("duration", 0)) for scene in scenes)
         script["scenes"] = scenes
 
