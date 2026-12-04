@@ -1,7 +1,7 @@
-
 import os
 import base64
 import logging
+import time
 from pathlib import Path
 from io import BytesIO
 
@@ -11,6 +11,7 @@ from PIL import Image
 logger = logging.getLogger(__name__)
 
 OUTPUT_DIR = Path("generated_scenes")
+MAX_IMAGE_ATTEMPTS = 4
 
 
 def generate_scene_image(prompt, scene_number):
@@ -42,15 +43,43 @@ Visual identity:
 - No written words, captions, letters, logos or watermarks.
 """
 
-    response = requests.post(
-        api_url.rstrip("/"),
-        json={"prompt": full_prompt},
-        timeout=120
-    )
+    last_error = None
+    image_data = None
 
-    response.raise_for_status()
+    # Cloud image inference can occasionally return transient 5xx errors.
+    # Retry with a short backoff before failing the Reel generation.
+    for attempt in range(1, MAX_IMAGE_ATTEMPTS + 1):
+        try:
+            response = requests.post(
+                api_url.rstrip("/"),
+                json={"prompt": full_prompt},
+                timeout=(20, 180),
+            )
+            if response.status_code >= 500 or response.status_code == 429:
+                detail = response.text[:500]
+                raise requests.HTTPError(
+                    f"Image service returned HTTP {response.status_code}: {detail}",
+                    response=response,
+                )
+            response.raise_for_status()
+            image_data = response.content.strip()
+            break
+        except (requests.RequestException, requests.Timeout) as error:
+            last_error = error
+            if attempt == MAX_IMAGE_ATTEMPTS:
+                break
+            wait_seconds = min(5 * attempt, 20)
+            logger.warning(
+                "Scene %s image request failed (attempt %s/%s): %s. Retrying in %ss.",
+                scene_number, attempt, MAX_IMAGE_ATTEMPTS, error, wait_seconds
+            )
+            time.sleep(wait_seconds)
 
-    image_data = response.content.strip()
+    if image_data is None:
+        raise RuntimeError(
+            f"Scene {scene_number} image generation failed after "
+            f"{MAX_IMAGE_ATTEMPTS} attempts: {last_error}"
+        ) from last_error
 
     if image_data.startswith(b"data:"):
         image_data = image_data.split(b",", 1)[-1]
@@ -65,23 +94,15 @@ Visual identity:
             image = image.convert("RGB")
             image = image.resize((1080, 1920))
 
-            output_path = (
-                OUTPUT_DIR / f"scene_{scene_number:02d}.jpg"
-            )
-
-            image.save(
-                output_path,
-                "JPEG",
-                quality=92
-            )
+            output_path = OUTPUT_DIR / f"scene_{scene_number:02d}.jpg"
+            image.save(output_path, "JPEG", quality=92)
 
         logger.info("Generated scene %s", scene_number)
-
         return str(output_path)
 
     except Exception as error:
         raise RuntimeError(
-            f"Scene {scene_number} image generation failed: {error}"
+            f"Scene {scene_number} image response was not a valid image: {error}"
         ) from error
 
 
