@@ -107,10 +107,10 @@ def generate_daily_reel():
         uploaded = True
 
         caption = (
-            f"{script.get('title', topic['topic'])}\\n\\n"
-            f"{topic['hook']}\\n\\n"
-            f"Source: {script.get('source_note', topic.get('source_title', ''))}\\n"
-            f"{script.get('source_url') or topic.get('source_url') or ''}\\n\\n"
+            f"{script.get('title', topic['topic'])}\n\n"
+            f"{topic['hook']}\n\n"
+            f"Source: {script.get('source_note', topic.get('source_title', ''))}\n"
+            f"{script.get('source_url') or topic.get('source_url') or ''}\n\n"
             "#LearnSomethingNew #Psychology #BookSummary "
             "#PersonalGrowth #Knowledge"
         )
