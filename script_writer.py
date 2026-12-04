@@ -182,6 +182,17 @@ Use this JSON structure:
         script = request_script(api_key, correction_prompt)
         scenes, duration, narration_words = script_metrics(script)
 
+    # Models sometimes miss the duration target by one or two seconds.
+    # Correct small timing drift locally instead of wasting a full generation run.
+    if 6 <= len(scenes) <= 8 and 43 <= duration < 45:
+        scenes[-1]["duration"] = int(scenes[-1].get("duration", 0)) + (45 - duration)
+        duration = sum(int(scene.get("duration", 0)) for scene in scenes)
+        script["scenes"] = scenes
+    elif 6 <= len(scenes) <= 8 and 60 < duration <= 62:
+        scenes[-1]["duration"] = int(scenes[-1].get("duration", 0)) - (duration - 60)
+        duration = sum(int(scene.get("duration", 0)) for scene in scenes)
+        script["scenes"] = scenes
+
     if not 6 <= len(scenes) <= 8:
         raise RuntimeError(f"Script must contain 6-8 scenes. Got {len(scenes)}.")
     if not 45 <= duration <= 60:
