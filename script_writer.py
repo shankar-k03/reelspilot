@@ -85,16 +85,24 @@ NON-NEGOTIABLE ACCURACY:
 - Make the viewer learn one useful idea and one practical action.
 - Avoid generic motivational filler and exaggerated clickbait.
 
-STORY AND VISUAL STYLE:
+SCREENPLAY AND CARTOON STORY STYLE:
 - 6 to 8 scenes, total duration 45-60 seconds.
-- First 2-3 seconds: a curiosity hook.
-- Use a cohesive 2D animated educational explainer style: expressive original
-  characters, illustrated environments, visual metaphors, diagrams and objects.
-- Every scene must show a different visual action that directly illustrates
-  the narration. Do not use generic stock-photo descriptions.
-- Plan movement and character actions in each visual_prompt.
-- Keep on_screen_text short (2-6 words), not full sentences.
-- Narration should sound like a confident, friendly human storyteller.
+- First 2-3 seconds: open in the middle of an interesting situation.
+- Write this as a miniature visual screenplay, not a slideshow.
+- Use one recurring original cartoon protagonist in every scene: a friendly
+  young adult with short dark hair, a blue shirt, dark trousers and white shoes.
+  Keep this character's appearance consistent from scene to scene.
+- Each scene must advance the same simple story: setup, problem, discovery,
+  attempt, result and takeaway. Use supporting characters only when useful.
+- Every visual_prompt must specify: setting, what the protagonist physically
+  does, facial emotion, one important prop, shot size or camera movement,
+  and how the action leads into the next scene.
+- Use polished 2D cartoon illustration, expressive poses, clear silhouettes,
+  layered backgrounds, cinematic composition and visual metaphors.
+- Avoid static poster layouts, generic stock-photo descriptions and repetitive
+  character poses. Show a new action or story beat in every scene.
+- Keep on_screen_text short (2-5 words), not full sentences.
+- Narration should be natural, friendly and slightly relaxed, with clear pauses.
 - Finish with a memorable practical takeaway, not a forced follow request.
 
 Return ONLY valid JSON:
