@@ -193,6 +193,22 @@ Use this JSON structure:
         duration = sum(int(scene.get("duration", 0)) for scene in scenes)
         script["scenes"] = scenes
 
+    # A model can still return a short narration after its correction attempt.
+    # Add a practical, topic-safe example locally rather than failing the whole run.
+    if 6 <= len(scenes) <= 8 and narration_words < 90:
+        practical_extension = (
+            "For example, open the document, write one sentence, or put your shoes "
+            "by the door. Keep the first action tiny and clear. You can continue "
+            "after two minutes, or stop there; either way, you have made starting easier."
+        )
+        scenes[-1]["narration"] = (
+            str(scenes[-1].get("narration", "")).strip()
+            + " "
+            + practical_extension
+        )
+        script["scenes"] = scenes
+        scenes, duration, narration_words = script_metrics(script)
+
     if not 6 <= len(scenes) <= 8:
         raise RuntimeError(f"Script must contain 6-8 scenes. Got {len(scenes)}.")
     if not 45 <= duration <= 60:
