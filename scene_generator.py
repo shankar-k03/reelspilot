@@ -110,18 +110,19 @@ Create one frame from a polished 2D animated educational explainer in vertical 9
 Scene description: {prompt}
 
 Visual identity:
-- High-quality hand-crafted 2D illustration and motion-graphics look.
-- Expressive original cartoon characters with consistent design, proportions and clothing.
-- Rich illustrated environments, clear foreground and background layers.
-- Warm, thoughtful educational documentary atmosphere.
-- Strong visual storytelling: show the idea through character action, objects,
-  visual metaphors, simple diagrams and meaningful details.
-- Cohesive color palette and clean professional composition across scenes.
-- Compose this as a BACKGROUND PLATE for a separate animated character layer.
-- Show the environment, objects and visual metaphor; leave the lower-middle foreground visually clear.
-- Avoid drawing a large full-body human character in the foreground because the video renderer adds a moving animated character separately.
-- Make important props large and easy to understand on a phone screen.
-- No photorealistic product photography, no random stock-photo look.
+- Premium hand-crafted 2D cartoon storybook animation, like a polished
+  educational animated short, not a static infographic or photo montage.
+- Rich illustrated setting with layered foreground, middle-ground and background.
+- Warm cinematic lighting, expressive color, clean outlines and soft painted texture.
+- Treat this as one continuous story world; use a consistent palette and recurring
+  locations/props when the screenplay calls for them.
+- The video renderer adds the same animated main protagonist in the lower-middle
+  foreground, so keep that area clear of people and important text.
+- Show the story through large readable props, environmental details, visual
+  metaphors and supporting objects that match this exact scene's action.
+- Change the environment and prop arrangement meaningfully between scenes.
+- Compose for a phone screen in vertical 9:16; keep key story objects large.
+- No photorealism, no stock-photo look, no random decorative clutter.
 - No written words, captions, letters, logos or watermarks.
 """
 
