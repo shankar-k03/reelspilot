@@ -12,6 +12,10 @@ logger = logging.getLogger(__name__)
 YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 
 
+class YouTubeUploadUncertain(RuntimeError):
+    """Raised when the upload request began but its final outcome is unknown."""
+
+
 def get_youtube_service():
     client_id = os.getenv("YOUTUBE_CLIENT_ID", "").strip()
     client_secret = os.getenv("YOUTUBE_CLIENT_SECRET", "").strip()
@@ -110,8 +114,13 @@ def publish_short(video_url, title, description, tags):
         )
 
         result = None
-        while result is None:
-            _, result = request.next_chunk()
+        try:
+            while result is None:
+                _, result = request.next_chunk()
+        except Exception as error:
+            raise YouTubeUploadUncertain(
+                f"YouTube upload started but confirmation failed: {error}"
+            ) from error
 
         video_id = result.get("id")
         if not video_id:
