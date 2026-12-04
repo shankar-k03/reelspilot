@@ -8,7 +8,7 @@ from cloud_uploader import get_video_url
 from reel_validator import validate_reel
 from instagram_publisher import publish_video as publish_instagram
 from instagram_status import verify_published_reel
-from youtube_publisher import publish_short
+from youtube_publisher import publish_short, YouTubeUploadUncertain
 from cloud_cleanup import delete_published_video
 from run_report import save_report
 
@@ -64,6 +64,7 @@ def find_due_reel(reels):
                 "status": "failed",
                 "error": "Instagram maximum attempts reached"
             })
+            reel["status"] = "failed"
             instagram_pending = False
 
         if youtube_pending and int(reel.get("youtube_attempts") or 0) >= MAX_ATTEMPTS:
@@ -71,6 +72,7 @@ def find_due_reel(reels):
                 "youtube_status": "failed",
                 "youtube_error": "YouTube maximum attempts reached"
             })
+            reel["youtube_status"] = "failed"
             youtube_pending = False
 
         if instagram_pending or youtube_pending:
@@ -191,10 +193,16 @@ def process_reel(reel):
             reel["youtube_video_id"] = video_id
             logging.info("YouTube publication confirmed: %s", video_id)
 
+        except YouTubeUploadUncertain as error:
+            new_status = "publish_uncertain"
+            update_reel(reel_id, {
+                "youtube_status": new_status,
+                "youtube_error": str(error)
+            })
+            reel["youtube_status"] = new_status
+            logging.exception("YouTube outcome is uncertain for %s: %s", reel_id, error)
         except Exception as error:
-            new_status = "publish_uncertain" if upload_started else (
-                "failed" if attempts >= MAX_ATTEMPTS else "pending"
-            )
+            new_status = "failed" if attempts >= MAX_ATTEMPTS else "pending"
             update_reel(reel_id, {
                 "youtube_status": new_status,
                 "youtube_error": str(error)
