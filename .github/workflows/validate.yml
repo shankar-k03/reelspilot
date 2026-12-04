@@ -1,0 +1,35 @@
+name: Validate ReelsPilot
+
+on:
+  push:
+    branches:
+      - youtube-shorts-integration
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check Python syntax
+        run: python -m compileall -q .
+
+      - name: Check required YouTube integration files
+        run: |
+          test -f youtube_publisher.py
+          test -f scripts/queue_manager.py
+          grep -q "YOUTUBE_REFRESH_TOKEN" .github/workflows/daily.yml
+          grep -q "youtube_status" scripts/queue_manager.py
+          echo "YouTube integration files and configuration are present."

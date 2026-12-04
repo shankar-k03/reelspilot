@@ -1,4 +1,3 @@
-
 import logging
 from database import get_database
 
@@ -9,10 +8,16 @@ BUCKET_NAME = "reels-queue"
 
 def delete_published_video(filename, reel):
     if reel.get("status") != "published":
-        raise RuntimeError("Cleanup blocked: Reel is not published.")
+        raise RuntimeError("Cleanup blocked: Instagram publication is not confirmed.")
 
     if not reel.get("instagram_media_id"):
         raise RuntimeError("Cleanup blocked: Instagram media ID missing.")
+
+    if reel.get("youtube_status") != "published":
+        raise RuntimeError("Cleanup blocked: YouTube publication is not confirmed.")
+
+    if not reel.get("youtube_video_id"):
+        raise RuntimeError("Cleanup blocked: YouTube video ID missing.")
 
     if reel.get("deleted_from_storage"):
         logger.info("Video already deleted: %s", filename)
@@ -22,9 +27,7 @@ def delete_published_video(filename, reel):
         raise ValueError("Invalid storage filename.")
 
     db = get_database()
-
-    logger.info("Deleting published video: %s", filename)
-
+    logger.info("Deleting video after both platform uploads: %s", filename)
     response = db.storage.from_(BUCKET_NAME).remove([filename])
 
     if response is None:
