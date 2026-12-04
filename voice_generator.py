@@ -76,7 +76,7 @@ async def generate_voice_async(script, output_file):
     communicate = edge_tts.Communicate(
         text=narration,
         voice="en-US-AriaNeural",
-        rate="+5%",
+        rate="-5%",
         volume="+0%"
     )
 
