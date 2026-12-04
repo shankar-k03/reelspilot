@@ -211,7 +211,7 @@ def process_reel(reel):
             logging.exception("YouTube failed for %s: %s", reel_id, error)
 
     # Keep the source video until BOTH platforms are confirmed published.
-    latest = next((item for item in get_all_reels() if item.get("id") == reel_id), reel)
+    latest = reel
     if (
         latest.get("status") == "published"
         and latest.get("youtube_status") == "published"
