@@ -32,7 +32,7 @@ def get_time_slot():
 
 
 def build_youtube_metadata(script, topic):
-    title = re.sub(r"\\s+", " ", str(script.get("title") or topic["topic"])).strip()
+    title = re.sub(r"\s+", " ", str(script.get("title") or topic["topic"])).strip()
     title = title[:97].rstrip() + ("..." if len(title) > 100 else "")
     hook = str(topic.get("hook") or "").strip()
     lesson = str(topic.get("lesson") or "").strip()
@@ -56,7 +56,7 @@ def build_youtube_metadata(script, topic):
     if source_url:
         description_parts.append(f"Reference: {source_url}")
     description_parts.append("#Shorts #LearnSomethingNew #Education")
-    description = "\\n\\n".join(part for part in description_parts if part)
+    description = "\n\n".join(part for part in description_parts if part)
 
     return title, description[:5000], tags
 
