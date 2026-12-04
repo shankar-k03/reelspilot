@@ -1,4 +1,3 @@
-
 name: ReelsPilot Daily Automation
 
 on:
@@ -27,6 +26,9 @@ jobs:
       INSTAGRAM_APP_ID: ${{ secrets.INSTAGRAM_APP_ID }}
       INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
       INSTAGRAM_API_VERSION: v27.0
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       PYTHONPATH: ${{ github.workspace }}
@@ -53,9 +55,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Verify Instagram credentials
+      - name: Verify publishing credentials
         run: |
-          python -c "import os; u=os.getenv('INSTAGRAM_USER_ID','').strip(); print('Instagram User ID:', u if u.isdigit() else 'INVALID OR MISSING'); print('Access token present:', bool(os.getenv('INSTAGRAM_ACCESS_TOKEN')))"
+          python - <<'PY'
+          import os
+          required = [
+              "SUPABASE_URL", "SUPABASE_SECRET_KEY",
+              "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USER_ID",
+              "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
+              "YOUTUBE_REFRESH_TOKEN", "NVIDIA_API_KEY",
+          ]
+          missing = [key for key in required if not os.getenv(key)]
+          if missing:
+              raise SystemExit("Missing GitHub Actions secrets: " + ", ".join(missing))
+          print("Required publishing credentials are present.")
+          PY
 
       - name: Compile Python files
         run: |
