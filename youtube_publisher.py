@@ -124,8 +124,8 @@ def publish_short(video_url, title, description, tags):
 
         video_id = result.get("id")
         if not video_id:
-            raise RuntimeError(
-                f"YouTube upload returned no video ID: {result}"
+            raise YouTubeUploadUncertain(
+                f"YouTube accepted an upload response without a video ID: {result}"
             )
 
         logger.info("YouTube upload accepted: %s", video_id)
