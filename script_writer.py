@@ -2,6 +2,7 @@ import json
 import os
 
 import requests
+from json_repair import repair_json
 
 
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
@@ -19,7 +20,14 @@ def extract_json(content):
     end = content.rfind("}")
     if start == -1 or end == -1:
         raise RuntimeError("NVIDIA did not return a JSON object.")
-    return json.loads(content[start:end + 1])
+    candidate = content[start:end + 1]
+    try:
+        return json.loads(candidate)
+    except json.JSONDecodeError:
+        repaired = repair_json(candidate, return_objects=True)
+        if not isinstance(repaired, dict):
+            raise RuntimeError("NVIDIA returned malformed script JSON; repair did not produce an object.")
+        return repaired
 
 
 def request_script(api_key, prompt):
