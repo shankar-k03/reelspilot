@@ -55,6 +55,23 @@ def find_due_reel(reels):
         if str(reel.get("scheduled_date") or "") != today:
             continue
 
+        # A runner may be cancelled after marking a platform as in-flight.
+        # Never blindly retry these states: the remote platform may already have
+        # accepted the upload. Move them to an explicit manual-verification state.
+        if reel.get("status") == "publishing":
+            update_reel(expected_id, {
+                "status": "publish_uncertain",
+                "error": "Previous run stopped while Instagram publishing was in progress. Check Instagram before retrying."
+            })
+            reel["status"] = "publish_uncertain"
+
+        if reel.get("youtube_status") == "uploading":
+            update_reel(expected_id, {
+                "youtube_status": "publish_uncertain",
+                "youtube_error": "Previous run stopped while YouTube upload was in progress. Check YouTube Studio before retrying."
+            })
+            reel["youtube_status"] = "publish_uncertain"
+
         instagram_pending = reel.get("status") == "pending"
         youtube_pending = reel.get("youtube_status", "pending") == "pending"
 
@@ -234,7 +251,9 @@ def process_reel(reel):
         and not latest.get("deleted_from_storage")
     ):
         try:
-            delete_published_video(filename, latest)
+            deleted = delete_published_video(filename, latest)
+            if deleted is not True:
+                raise RuntimeError("Supabase did not confirm successful storage deletion.")
             update_reel(reel_id, {
                 "deleted_from_storage": True,
                 "error": None
@@ -270,7 +289,9 @@ def cleanup_old_published_videos(reels):
 
         filename = reel.get("video_filename")
         try:
-            delete_published_video(filename, reel)
+            deleted = delete_published_video(filename, reel)
+            if deleted is not True:
+                raise RuntimeError("Supabase did not confirm successful storage deletion.")
             update_reel(reel["id"], {
                 "deleted_from_storage": True,
                 "error": None
