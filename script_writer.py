@@ -236,10 +236,18 @@ Use this JSON structure:
             f"Voiceover must contain 90-145 words after correction. Got {narration_words}."
         )
 
-    for scene in scenes:
+    for scene_number, scene in enumerate(scenes, start=1):
+        try:
+            scene_duration = float(scene.get("duration", 0))
+        except (TypeError, ValueError):
+            raise RuntimeError(f"Scene {scene_number} has an invalid duration.")
+        if scene_duration <= 0:
+            raise RuntimeError(f"Scene {scene_number} must have a positive duration.")
         for key in ("narration", "visual_prompt", "on_screen_text"):
             if not str(scene.get(key, "")).strip():
-                raise RuntimeError(f"Scene is missing required field: {key}")
+                raise RuntimeError(
+                    f"Scene {scene_number} is missing required field: {key}"
+                )
 
     narration_words = sum(
         len(str(scene["narration"]).split())
