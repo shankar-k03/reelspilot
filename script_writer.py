@@ -195,6 +195,34 @@ Use this JSON structure:
         script = request_script(api_key, correction_prompt)
         scenes, duration, narration_words = script_metrics(script)
 
+    # A second, narration-only repair handles models that ignore the first
+    # correction's word-count target. Allocate words per scene to make the
+    # 90-145 word requirement concrete without adding unsupported claims.
+    if 6 <= len(scenes) <= 8 and not 90 <= narration_words <= 145:
+        narration_repair_prompt = f"""
+Rewrite ONLY the narration fields in this complete Reel JSON.
+Keep the same topic, source, scene order, visual prompts, on-screen text,
+and factual meaning. Do not invent facts, numbers, quotations, experiments,
+or claims beyond the supplied source. You may clarify the practical takeaway.
+
+STRICT WORD COUNT:
+- The combined narration across all scenes MUST be 100-115 words.
+- There are {len(scenes)} scenes. Write approximately 14-17 spoken words
+  in EACH scene so the total reliably reaches the target.
+- Count ordinary space-separated spoken words; do not count titles or visual text.
+- Do not shorten the narration to fit the scene duration; the voiceover can
+  run naturally over the full 45-60 second video.
+- Return every scene and all original fields as valid JSON only.
+
+Verified topic and source:
+{json.dumps(selected_topic, ensure_ascii=False)}
+
+Current script:
+{json.dumps(script, ensure_ascii=False)}
+"""
+        script = request_script(api_key, narration_repair_prompt)
+        scenes, duration, narration_words = script_metrics(script)
+
     # Normalize modest timing drift locally. The model can return a valid
     # narration and scene list whose visual timings add up to only 38-44 sec.
     # Distribute the missing seconds across scenes rather than failing the run
