@@ -81,6 +81,8 @@ alter table public.reelspilot_queue
 5. Keep the bucket **private**. ReelsPilot creates a temporary signed URL when it needs Instagram to fetch the video.
 6. Copy your project URL and server-side secret key. Use the current Supabase secret/service-role key appropriate for your project. Never put this key in browser code or publish it.
 
+If you already created the queue table before YouTube publishing was added, run the idempotent migration in [`supabase/queue_schema.sql`](../supabase/queue_schema.sql) in the Supabase SQL Editor. It adds the YouTube queue columns without deleting existing Instagram records.
+
 The workflow uses the environment variable name `SUPABASE_SECRET_KEY`.
 
 ## 4. Prepare Instagram / Meta
