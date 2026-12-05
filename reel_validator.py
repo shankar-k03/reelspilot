@@ -1,5 +1,6 @@
-
 import logging
+from urllib.parse import urlparse
+
 import requests
 
 logger = logging.getLogger(__name__)
@@ -11,7 +12,7 @@ def validate_reel(video_url):
     if not video_url:
         return False, "Video URL is empty."
 
-    if not video_url.startswith("https://"):
+    if urlparse(video_url).scheme.lower() != "https":
         return False, "Video URL must use HTTPS."
 
     response = None
@@ -25,12 +26,15 @@ def validate_reel(video_url):
             allow_redirects=True
         )
 
+        # Do not accept a secure URL that redirects to an insecure endpoint.
+        if urlparse(response.url).scheme.lower() != "https":
+            return False, "Video URL redirected to a non-HTTPS address."
+
         content_type = response.headers.get(
             "Content-Type", ""
         ).lower()
 
         valid_status = response.status_code in (200, 206)
-
         valid_type = (
             "video/" in content_type
             or "application/octet-stream" in content_type
@@ -47,7 +51,6 @@ def validate_reel(video_url):
             )
 
         logger.info("Video URL validation successful.")
-
         return True, "Video is accessible."
 
     except requests.RequestException as error:
