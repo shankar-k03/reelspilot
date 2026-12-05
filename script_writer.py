@@ -157,6 +157,7 @@ Requirements:
 - Scene durations must be whole seconds and add up to 50-55 seconds.
 - Total narration must contain 100-125 spoken words.
 - Every scene needs narration, visual_prompt, and on_screen_text.
+- Use photorealistic cinematic scenes only; no cartoons, mascots or illustrated characters.
 - Preserve the supplied source and do not invent evidence.
 
 Original source and topic:
