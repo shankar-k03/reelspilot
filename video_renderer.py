@@ -1,9 +1,6 @@
 import logging
-import shutil
 import subprocess
 from pathlib import Path
-
-from motion_graphics import generate_motion_frames
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +17,8 @@ def _run(command, label):
         raise RuntimeError(f"{label} failed:\n{details}")
 
 
-def _render_animated_scene(scene, image_path, index):
+def _render_clean_scene(scene, image_path, index):
+    """Render the generated photograph with subtle camera movement and no overlays."""
     image_path = Path(image_path)
     if not image_path.exists():
         raise FileNotFoundError(image_path)
@@ -29,39 +27,28 @@ def _render_animated_scene(scene, image_path, index):
     if duration <= TRANSITION_SECONDS:
         raise ValueError("Every scene must be longer than the transition.")
 
-    frames_dir = OUTPUT_DIR / f"motion_scene_{index:02d}"
-    shutil.rmtree(frames_dir, ignore_errors=True)
-    generate_motion_frames(scene, index, frames_dir)
-
     clip_path = OUTPUT_DIR / f"clip_{index:02d}.mp4"
-    frame_pattern = str(frames_dir / "frame_%05d.png")
-
-    # Keep the realistic scene as the background and composite transparent
-    # hand-drawn sketch annotations over it. No character layer.
-    filter_graph = (
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,fps=30,setsar=1[background];"
-        "[1:v]scale=1080:1920:flags=lanczos,fps=30[animation];"
-        "[background][animation]overlay=0:0:shortest=1,"
-        "format=yuv420p[out]"
+    total_frames = max(1, int(round(duration * 30)))
+    # Slow Ken Burns-style push-in only: no circles, arrows, drawings,
+    # annotation layers, stickers, shapes, or graphic overlays.
+    video_filter = (
+        "scale=1080:1920:force_original_aspect_ratio=increase,"
+        "crop=1080:1920,"
+        f"zoompan=z='min(zoom+0.00035,1.05)':d={total_frames}:"
+        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        "s=1080x1920:fps=30,"
+        "setsar=1,format=yuv420p"
     )
-
     command = [
         "ffmpeg", "-y",
         "-loop", "1", "-framerate", "30", "-i", str(image_path),
-        "-framerate", "15", "-i", frame_pattern,
-        "-filter_complex", filter_graph,
-        "-map", "[out]", "-t", str(duration),
+        "-vf", video_filter, "-t", str(duration),
         "-an", "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "23", "-pix_fmt", "yuv420p", "-r", "30",
         "-movflags", "+faststart", str(clip_path)
     ]
-    try:
-        _run(command, f"Animated scene {index}")
-    finally:
-        shutil.rmtree(frames_dir, ignore_errors=True)
-
-    logger.info("Rendered realistic scene with sketch annotations %s", index)
+    _run(command, f"Clean scene {index}")
+    logger.info("Rendered clean cinematic scene %s", index)
     return clip_path
 
 
@@ -74,7 +61,7 @@ def render_video(script, scene_images, output_file="generated_reel.mp4"):
     durations = []
 
     for index, (scene, image_path) in enumerate(zip(scenes, scene_images), start=1):
-        clip = _render_animated_scene(scene, image_path, index)
+        clip = _render_clean_scene(scene, image_path, index)
         clips.append(clip)
         durations.append(float(scene["duration"]))
 
@@ -114,11 +101,11 @@ def render_video(script, scene_images, output_file="generated_reel.mp4"):
             "-movflags", "+faststart", str(output_path)
         ]
 
-    _run(command, "Final animated video render")
-    logger.info("Animated video rendered: %s", output_path)
+    _run(command, "Final clean video render")
+    logger.info("Clean video rendered: %s", output_path)
     return str(output_path)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    print("ReelsPilot free animated video renderer ready.")
+    print("ReelsPilot clean cinematic video renderer ready.")
