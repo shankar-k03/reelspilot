@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from database import get_all_reels, update_reel
 from cloud_uploader import get_video_url
 from reel_validator import validate_reel
-from instagram_publisher import publish_video as publish_instagram
+from instagram_publisher import (\n    publish_video as publish_instagram,\n    InstagramPublishUncertain,\n)
 from instagram_status import verify_published_reel
 from youtube_publisher import publish_short, YouTubeUploadUncertain
 from cloud_cleanup import delete_published_video
@@ -126,17 +126,20 @@ def process_reel(reel):
         })
         safe_report(reel_id, "publishing", attempts)
 
-        publish_started = False
+        media_id = None
         try:
-            publish_started = True
             result = publish_instagram(video_url, reel.get("caption", ""))
             media_id = result.get("instagram_media_id")
             if not media_id:
                 raise RuntimeError("Instagram returned no media ID.")
 
+            update_reel(reel_id, {"instagram_media_id": media_id})
+            reel["instagram_media_id"] = media_id
             verified, details = verify_published_reel(media_id)
             if not verified:
-                raise RuntimeError("Instagram publication verification failed.")
+                raise InstagramPublishUncertain(
+                    "Instagram returned a media ID, but publication verification is incomplete."
+                )
 
             update_reel(reel_id, {
                 "instagram_media_id": media_id,
@@ -150,10 +153,15 @@ def process_reel(reel):
             safe_report(reel_id, "published", attempts)
             logging.info("Instagram publication confirmed for %s.", reel_id)
 
+        except InstagramPublishUncertain as error:
+            update_reel(reel_id, {
+                "status": "publish_uncertain",
+                "error": str(error)
+            })
+            reel["status"] = "publish_uncertain"
+            logging.exception("Instagram outcome is uncertain for %s: %s", reel_id, error)
         except Exception as error:
-            new_status = "publish_uncertain" if publish_started else (
-                "failed" if attempts >= MAX_ATTEMPTS else "pending"
-            )
+            new_status = "failed" if attempts >= MAX_ATTEMPTS else "pending"
             update_reel(reel_id, {
                 "status": new_status,
                 "error": str(error)
