@@ -52,8 +52,29 @@ create table if not exists public.reelspilot_queue (
   last_attempt date,
   instagram_media_id text,
   published_at timestamptz,
-  permalink text
+  permalink text,
+  youtube_title text,
+  youtube_description text,
+  youtube_tags jsonb not null default '[]'::jsonb,
+  youtube_status text not null default 'pending',
+  youtube_attempts integer not null default 0,
+  youtube_error text,
+  youtube_video_id text,
+  youtube_url text,
+  youtube_published_at timestamptz
 );
+
+-- Also upgrades an existing Instagram-only queue table safely.
+alter table public.reelspilot_queue
+  add column if not exists youtube_title text,
+  add column if not exists youtube_description text,
+  add column if not exists youtube_tags jsonb not null default '[]'::jsonb,
+  add column if not exists youtube_status text not null default 'pending',
+  add column if not exists youtube_attempts integer not null default 0,
+  add column if not exists youtube_error text,
+  add column if not exists youtube_video_id text,
+  add column if not exists youtube_url text,
+  add column if not exists youtube_published_at timestamptz;
 ```
 
 4. Open **Storage** and create a bucket named exactly `reels-queue`.
@@ -108,6 +129,9 @@ Add these secrets one at a time:
 | `SUPABASE_SECRET_KEY` | Your Supabase server-side secret/service-role key |
 | `INSTAGRAM_ACCESS_TOKEN` | Your own Page access token for the linked Instagram account |
 | `INSTAGRAM_USER_ID` | Your numeric Instagram Professional Account ID |
+| `YOUTUBE_CLIENT_ID` | OAuth client ID for your YouTube upload project |
+| `YOUTUBE_CLIENT_SECRET` | OAuth client secret for that project |
+| `YOUTUBE_REFRESH_TOKEN` | Refresh token authorized with the YouTube upload scope |
 | `NVIDIA_API_KEY` | Your NVIDIA API key |
 | `CLOUDFLARE_AI_URL` | Your compatible HTTPS image-generation Worker endpoint |
 
