@@ -105,22 +105,19 @@ def generate_scene_image(prompt, scene_number):
         return _local_scene_image(prompt, scene_number)
 
     full_prompt = f"""
-Create a premium, realistic visual for a vertical 9:16 educational documentary Reel.
+Create a premium hand-crafted 2D cartoon illustration for a vertical 9:16
+educational storytelling video.
 
 Exact scene to depict: {prompt}
 
 VISUAL REQUIREMENTS:
-- Realistic documentary/editorial photography, not illustration or cartoon art.
-- Show a natural, believable real-world setting and objects directly related to the scene.
-- Use realistic people only when the scene requires a person; natural body proportions,
-  authentic clothing, believable expressions and candid actions.
-- Use cinematic natural lighting, realistic textures, depth, carefully composed close-ups
-  and strong visual clarity on a phone screen.
-- Match the scene's exact action and meaning. Do not substitute generic symbolic artwork.
-- Each scene should have a noticeably different but story-consistent composition.
-- Leave some clean negative space for animated sketch annotations added during editing.
-- No cartoon characters, mascots, stick figures, 2D/3D animated people or storybook style.
-- No written words, letters, captions, arrows, diagrams, logos or watermarks.
+- Consistent original animated cartoon world across scenes.
+- Expressive character acting, readable body language and clear silhouettes.
+- Layered illustrated environment, cinematic composition and polished lighting.
+- Match the exact action, props and emotion described in the scene.
+- Large clear visual elements for phone screens.
+- Coherent palette and varied scene composition.
+- No text, captions, letters, logos or watermarks.
 """
 
     last_error = None
