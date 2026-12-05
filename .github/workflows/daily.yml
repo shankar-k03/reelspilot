@@ -5,15 +5,6 @@ on:
     - cron: "30 3 * * *"   # 9:00 AM IST
     - cron: "30 12 * * *" # 6:00 PM IST
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Preview generates a sample without publishing"
-        required: true
-        type: choice
-        options:
-          - preview
-          - publish
-        default: preview
 
 permissions:
   contents: read
@@ -42,7 +33,7 @@ jobs:
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       PYTHONPATH: ${{ github.workspace }}
       SCHEDULE_CRON: ${{ github.event.schedule }}
-      REELSPILOT_PREVIEW_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && 'true' || 'false' }}
+      REELSPILOT_PREVIEW_ONLY: "false"
 
     steps:
       - name: Checkout repository
@@ -90,15 +81,5 @@ jobs:
           python ai_video_generator.py
 
       - name: Process publishing queue
-        if: ${{ env.REELSPILOT_PREVIEW_ONLY != 'true' }}
         run: |
           python scripts/queue_manager.py
-
-      - name: Upload preview video
-        if: ${{ env.REELSPILOT_PREVIEW_ONLY == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: reelspilot-preview
-          path: preview_output/*.mp4
-          if-no-files-found: error
-          retention-days: 7
