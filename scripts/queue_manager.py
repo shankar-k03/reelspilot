@@ -239,9 +239,43 @@ def process_reel(reel):
         )
 
 
+def cleanup_old_published_videos(reels):
+    """Remove old cloud files only when both platform publications are verified."""
+    cleaned = 0
+    for reel in reels:
+        if (
+            reel.get("status") != "published"
+            or not reel.get("instagram_media_id")
+            or reel.get("youtube_status") != "published"
+            or not reel.get("youtube_video_id")
+            or reel.get("deleted_from_storage")
+        ):
+            continue
+
+        filename = reel.get("video_filename")
+        try:
+            delete_published_video(filename, reel)
+            update_reel(reel["id"], {
+                "deleted_from_storage": True,
+                "error": None
+            })
+            safe_report(reel["id"], "cleaned", int(reel.get("attempts") or 0))
+            reel["deleted_from_storage"] = True
+            cleaned += 1
+            logging.info("Historical cloud video cleaned: %s", reel["id"])
+        except Exception as error:
+            logging.warning(
+                "Historical cleanup skipped for %s: %s",
+                reel.get("id"), error
+            )
+
+    logging.info("Historical cleanup completed; deleted %s eligible file(s).", cleaned)
+
+
 def main():
     logging.info("ReelsPilot dual-platform publisher started.")
     reels = get_all_reels()
+    cleanup_old_published_videos(reels)
     reel = find_due_reel(reels)
     if reel is None:
         logging.info("No Reel due for processing.")
