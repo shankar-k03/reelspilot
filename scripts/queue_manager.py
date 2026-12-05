@@ -135,7 +135,12 @@ def process_reel(reel):
 
             update_reel(reel_id, {"instagram_media_id": media_id})
             reel["instagram_media_id"] = media_id
-            verified, details = verify_published_reel(media_id)
+            try:
+                verified, details = verify_published_reel(media_id)
+            except Exception as verification_error:
+                raise InstagramPublishUncertain(
+                    f"Instagram media ID {media_id} was returned, but verification failed: {verification_error}"
+                ) from verification_error
             if not verified:
                 raise InstagramPublishUncertain(
                     "Instagram returned a media ID, but publication verification is incomplete."
