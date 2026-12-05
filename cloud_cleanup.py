@@ -33,5 +33,18 @@ def delete_published_video(filename, reel):
     if response is None:
         raise RuntimeError("Storage deletion returned no response.")
 
-    logger.info("Cloud video deleted successfully.")
+    if not isinstance(response, list):
+        raise RuntimeError("Storage deletion returned an unexpected response.")
+
+    deleted_names = {
+        str(item.get("name") or item.get("path") or "")
+        for item in response
+        if isinstance(item, dict)
+    }
+    if filename not in deleted_names:
+        raise RuntimeError(
+            "Supabase did not confirm deletion of the requested video."
+        )
+
+    logger.info("Cloud video deletion confirmed for %s.", filename)
     return True
