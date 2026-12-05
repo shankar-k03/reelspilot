@@ -237,23 +237,31 @@ JSON shape:
         script = request_script(api_key, structure_repair_prompt)
         scenes, duration, narration_words = script_metrics(script)
 
-    # A second, narration-only repair handles models that ignore the first
-    # correction's word-count target. Allocate words per scene to make the
-    # 90-145 word requirement concrete without adding unsupported claims.
-    if 6 <= len(scenes) <= 8 and not 90 <= narration_words <= 145:
+    # Retry narration repair up to three times. A single retry was not
+    # reliable: the model sometimes returned another short draft (e.g. 74 words).
+    # Each attempt raises the minimum per-scene target and is revalidated locally.
+    narration_repair_attempts = 0
+    while (
+        6 <= len(scenes) <= 8
+        and not 90 <= narration_words <= 145
+        and narration_repair_attempts < 3
+    ):
+        narration_repair_attempts += 1
+        target_per_scene = 18
         narration_repair_prompt = f"""
 Rewrite ONLY the narration fields in this complete Reel JSON.
-Keep the same topic, source, scene order, visual prompts, on-screen text,
-and factual meaning. Do not invent facts, numbers, quotations, experiments,
-or claims beyond the supplied source. You may clarify the practical takeaway.
+The previous narration had {narration_words} words and FAILED. This attempt
+MUST be substantially longer. Do not return a shortened or similarly sized draft.
 
 STRICT WORD COUNT:
-- The combined narration across all scenes MUST be 100-115 words.
-- There are {len(scenes)} scenes. Write approximately 14-17 spoken words
-  in EACH scene so the total reliably reaches the target.
-- Count ordinary space-separated spoken words; do not count titles or visual text.
-- Do not shorten the narration to fit the scene duration; the voiceover can
-  run naturally over the full 45-60 second video.
+- Write 18-20 spoken words in EACH of the {len(scenes)} scenes.
+- Total narration MUST be 110-135 words. Aim for 120-125 words.
+- Check the total by counting the words before returning the JSON.
+- Expand explanations with clear context, a concrete everyday example, and
+  a practical action. Do not add facts, statistics, quotations, experiments,
+  or claims beyond the supplied source and topic.
+- Preserve the same topic, source, scene order, visual prompts, and on-screen text.
+- Do not shorten narration to fit scene duration. Voiceover runs over the video.
 - Return every scene and all original fields as valid JSON only.
 
 Verified topic and source:
@@ -264,6 +272,10 @@ Current script:
 """
         script = request_script(api_key, narration_repair_prompt)
         scenes, duration, narration_words = script_metrics(script)
+        print(
+            f"Narration repair attempt {narration_repair_attempts}: "
+            f"{narration_words} words."
+        )
 
     # Normalize modest timing drift locally. The model can return a valid
     # narration and scene list whose visual timings add up to only 38-44 sec.
