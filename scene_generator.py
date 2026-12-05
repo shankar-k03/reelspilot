@@ -57,7 +57,29 @@ VISUAL REQUIREMENTS:
                     response=response,
                 )
             response.raise_for_status()
-            image_data = response.content.strip()
+            content_type = response.headers.get("content-type", "").lower()
+            if "application/json" in content_type:
+                try:
+                    payload = response.json()
+                except ValueError as error:
+                    raise RuntimeError("Image endpoint returned invalid JSON.") from error
+                if isinstance(payload, dict):
+                    image_data = (
+                        payload.get("image_base64")
+                        or payload.get("image")
+                        or payload.get("data")
+                    )
+                else:
+                    image_data = None
+                if isinstance(image_data, dict):
+                    image_data = image_data.get("base64") or image_data.get("data")
+                if not isinstance(image_data, str) or not image_data.strip():
+                    raise RuntimeError(
+                        "Image endpoint JSON must contain image_base64, image, or data as base64."
+                    )
+                image_data = image_data.strip().encode("ascii")
+            else:
+                image_data = response.content.strip()
             break
         except (requests.RequestException, requests.Timeout) as error:
             last_error = error
@@ -74,13 +96,17 @@ VISUAL REQUIREMENTS:
         raise RuntimeError(f"Cloud image generation failed for scene {scene_number}: {last_error}")
 
     if image_data.startswith(b"data:"):
-        image_data = image_data.split(b",", 1)[-1]
+        header, separator, payload = image_data.partition(b",")
+        if not separator or b";base64" not in header.lower():
+            raise RuntimeError("Image data URL must use base64 encoding.")
+        image_data = payload
 
     try:
         if image_data.startswith(bytes([137, 80, 78, 71])) or image_data.startswith(bytes([255, 216, 255])) or image_data.startswith(b"RIFF"):
             decoded = image_data
         else:
-            decoded = base64.b64decode(image_data, validate=True)
+            compact = b"".join(image_data.split())
+            decoded = base64.b64decode(compact, validate=True)
         with Image.open(BytesIO(decoded)) as image:
             image.verify()
         with Image.open(BytesIO(decoded)) as image:
