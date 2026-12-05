@@ -118,7 +118,7 @@ Return ONLY valid JSON:
     {{
       "duration": 7,
       "narration": "Natural spoken narration.",
-      "visual_prompt": "Detailed 2D animated scene, character action, setting, camera movement and visual metaphor.",
+      "visual_prompt": "Realistic documentary-style scene matching the narration, natural subject action, setting, camera framing and movement.",
       "on_screen_text": "Short key phrase"
     }}
   ]
