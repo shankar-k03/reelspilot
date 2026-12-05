@@ -65,6 +65,7 @@ jobs:
               "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USER_ID",
               "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
               "YOUTUBE_REFRESH_TOKEN", "NVIDIA_API_KEY",
+              "CLOUDFLARE_AI_URL",
           ]
           missing = [key for key in required if not os.getenv(key)]
           if missing:
