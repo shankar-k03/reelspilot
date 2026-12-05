@@ -80,25 +80,37 @@ def check_instagram_token():
     if missing:
         raise RuntimeError("Missing required GitHub Actions secrets: " + ", ".join(missing))
 
-    debug_payload = _get_json(
-        f"{BASE_URL}/debug_token",
-        {
-            "input_token": token,
-            "access_token": f"{app_id}|{app_secret}",
-        },
-        "Meta token inspection",
-    )
-    debug_data = debug_payload.get("data")
-    if not isinstance(debug_data, dict):
-        raise RuntimeError("Meta token inspection did not return token details.")
+    # Meta's debugger requires an app access token from the same app as the
+    # inspected token. Some Meta app configurations can reject this request
+    # even while the publishing token remains usable. Do not block scheduled
+    # publishing solely because expiry metadata is unavailable.
+    expiry = None
+    try:
+        debug_payload = _get_json(
+            f"{BASE_URL}/debug_token",
+            {
+                "input_token": token,
+                "access_token": f"{app_id}|{app_secret}",
+            },
+            "Meta token inspection",
+        )
+        debug_data = debug_payload.get("data")
+        if not isinstance(debug_data, dict):
+            raise RuntimeError("Meta token inspection did not return token details.")
 
-    returned_app_id = debug_data.get("app_id")
-    if returned_app_id and str(returned_app_id) != app_id:
-        raise RuntimeError("The Instagram token belongs to a different Meta app than INSTAGRAM_APP_ID.")
+        returned_app_id = debug_data.get("app_id")
+        if returned_app_id and str(returned_app_id) != app_id:
+            raise RuntimeError("The Instagram token belongs to a different Meta app than INSTAGRAM_APP_ID.")
 
-    expiry = evaluate_token_expiry(debug_data)
+        expiry = evaluate_token_expiry(debug_data)
+    except Exception as debug_error:
+        print(
+            "::warning title=Instagram expiry unavailable::Meta token debugger could not inspect expiry metadata. "
+            "The workflow will verify the Instagram account directly and continue if the token is accepted. "
+            f"Debugger detail: {debug_error}"
+        )
 
-    # Also verify that this token can still access the configured Instagram account.
+    # Verify the token can still access the configured Instagram account.
     account = _get_json(
         f"{BASE_URL}/{user_id}",
         {"fields": "id,username", "access_token": token},
@@ -111,19 +123,22 @@ def check_instagram_token():
     print("Instagram account ID:", user_id)
     print("Instagram username:", account.get("username", "Not returned"))
 
-    if expiry["expires_in_days"] is None:
-        print("Access-token expiry: Meta did not provide an expiry timestamp.")
+    if expiry is None:
+        print("Access-token expiry: unavailable; direct account verification succeeded.")
     else:
-        print("Access-token expiry in days:", expiry["expires_in_days"])
+        if expiry["expires_in_days"] is None:
+            print("Access-token expiry: Meta did not provide an expiry timestamp.")
+        else:
+            print("Access-token expiry in days:", expiry["expires_in_days"])
 
-    if expiry["data_access_expires_in_days"] is not None:
-        print("Data-access expiry in days:", expiry["data_access_expires_in_days"])
+        if expiry["data_access_expires_in_days"] is not None:
+            print("Data-access expiry in days:", expiry["data_access_expires_in_days"])
 
-    for warning in expiry["warnings"]:
-        print(f"::warning title=Instagram token renewal needed::{warning}")
+        for warning in expiry["warnings"]:
+            print(f"::warning title=Instagram token renewal needed::{warning}")
 
-    if not expiry["warnings"]:
-        print("Token expiry check: no renewal warning is currently required.")
+        if not expiry["warnings"]:
+            print("Token expiry check: no renewal warning is currently required.")
 
     return expiry
 
