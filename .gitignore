@@ -1,3 +1,25 @@
-
+# Python
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+
+# Local credentials and environment
+.env
+.env.*
+!.env.example
+
+# Generated media and local outputs
+generated_scenes/
+preview_output/
+*.mp4
+*.wav
+*.srt
+
+# Runtime logs and reports
+reports/
+*.log
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
