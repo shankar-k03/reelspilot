@@ -157,6 +157,12 @@ def publish_reel(container_id):
             f"Instagram publish request outcome is unknown: {error}"
         ) from error
 
+    if response.status_code >= 500:
+        raise InstagramPublishUncertain(
+            f"Instagram returned HTTP {response.status_code} during publish; "
+            "the publication outcome must be checked before retrying."
+        )
+
     data = check_response(response, "Reel publishing")
 
     media_id = data.get("id")
