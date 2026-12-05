@@ -33,6 +33,22 @@ Viewing this repository or forking it does not give the maintainer access to you
 
 The included workflow is configured for 9:00 AM and 6:00 PM India Standard Time (03:30 and 12:30 UTC). You can change the schedule in `.github/workflows/daily.yml`.
 
+
+## Analytics dashboard
+
+A free, read-only Streamlit dashboard is included in `dashboard.py`. It reads the existing Supabase queue and shows publishing status and published links.
+
+Run it locally from the repository root:
+
+```powershell
+pip install -r requirements.txt
+$env:SUPABASE_URL="YOUR_SUPABASE_URL"
+$env:SUPABASE_SECRET_KEY="YOUR_SUPABASE_SECRET_KEY"
+streamlit run dashboard.py
+```
+
+Keep credentials private; do not commit them. The dashboard currently shows queue-derived status only. Views, reach, watch time and engagement are not available until the relevant Instagram Insights and YouTube Analytics permissions are granted and metrics are stored. It does not publish or delete videos.
+
 ## Project status
 
 The maintainer has successfully generated and published a Reel using this pipeline. A clean setup on another account still requires external service configuration and testing. In particular, users must provide a compatible Cloudflare Worker/image endpoint; the Worker adapter is not included in this repository. Error reporting, queue recovery, token renewal, and research verification are still being improved.
