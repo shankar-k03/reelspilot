@@ -7,3 +7,5 @@ json-repair
 google-api-python-client
 google-auth
 google-auth-httplib2
+streamlit
+pandas
