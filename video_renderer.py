@@ -36,8 +36,8 @@ def _render_animated_scene(scene, image_path, index):
     clip_path = OUTPUT_DIR / f"clip_{index:02d}.mp4"
     frame_pattern = str(frames_dir / "frame_%05d.png")
 
-    # The original AI illustration remains the background. A transparent,
-    # hand-animated character and moving visual accents are composited over it.
+    # Keep the realistic scene as the background and composite transparent
+    # hand-drawn sketch annotations over it. No character layer.
     filter_graph = (
         "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
         "crop=1080:1920,fps=30,setsar=1[background];"
@@ -58,7 +58,7 @@ def _render_animated_scene(scene, image_path, index):
     ]
     _run(command, f"Animated scene {index}")
     shutil.rmtree(frames_dir, ignore_errors=True)
-    logger.info("Rendered animated character scene %s", index)
+    logger.info("Rendered realistic scene with sketch annotations %s", index)
     return clip_path
 
 
