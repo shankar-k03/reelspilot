@@ -105,18 +105,17 @@ def generate_scene_image(prompt, scene_number):
         return _local_scene_image(prompt, scene_number)
 
     full_prompt = f"""
-Create a premium hand-crafted 2D cartoon illustration for a vertical 9:16
-educational storytelling video.
+Create a high-quality, photorealistic cinematic still for a vertical 9:16 educational storytelling video.
 
 Exact scene to depict: {prompt}
 
 VISUAL REQUIREMENTS:
-- Consistent original animated cartoon world across scenes.
-- Expressive character acting, readable body language and clear silhouettes.
-- Layered illustrated environment, cinematic composition and polished lighting.
-- Match the exact action, props and emotion described in the scene.
-- Large clear visual elements for phone screens.
-- Coherent palette and varied scene composition.
+- Use realistic photography or cinematic 3D realism, natural materials, believable environments and physically plausible lighting.
+- Show real-world objects, locations, people only when the scene requires them; no mascot or recurring cartoon character.
+- Match the exact action, objects and idea described in the scene.
+- Compose for a phone screen with one clear visual focal point and useful depth.
+- Vary camera angle and environment between scenes while keeping a coherent premium visual style.
+- Leave uncluttered negative space for separately added captions and hand-drawn annotations.
 - No text, captions, letters, logos or watermarks.
 """
 
