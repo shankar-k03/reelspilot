@@ -58,7 +58,7 @@ def generate_video_script(selected_topic):
         raise RuntimeError("NVIDIA_API_KEY is missing.")
 
     prompt = f"""
-You are a careful educational documentary scriptwriter for a 60-second
+You are a careful educational cartoon screenplay writer for a 60-second
 animated explainer Reel. Write original narration in natural spoken English.
 
 TOPIC: {selected_topic['topic']}
@@ -85,24 +85,19 @@ NON-NEGOTIABLE ACCURACY:
 - Make the viewer learn one useful idea and one practical action.
 - Avoid generic motivational filler and exaggerated clickbait.
 
-VISUAL STORYTELLING AND NATURAL EXPLAINER STYLE:
+SCREENPLAY AND CARTOON STORY STYLE:
 - 6 to 8 scenes, total duration 45-60 seconds.
-- First 2-3 seconds: open in the middle of a visually interesting real-world situation.
-- Write a concise miniature documentary-style visual screenplay, not a slideshow.
-- Absolutely NO cartoon characters, animated people, avatars, stick figures or mascot protagonists.
-- Use natural, realistic cinematic scenes: real people where relevant, everyday environments,
-  believable objects, products, workplaces, streets, homes, money, devices and landscapes.
-- Every scene must visually match the exact narration. Specify the main subject, physical action,
-  environment, lighting, camera framing/movement and transition into the next beat.
-- Prefer close-ups and clear visual demonstrations over abstract decorative backgrounds.
-- Use realistic documentary/editorial photography style, natural textures, believable proportions,
-  cinematic but authentic lighting, vertical 9:16 composition.
-- Explain abstract ideas with simple hand-drawn sketch overlays added during editing:
-  arrows, circles, underlines, labels, timelines, comparisons and diagrams.
-- Keep the central action and important objects unobstructed so sketch annotations can be added.
-- Do not ask the image model to draw text, captions, charts, arrows, logos or watermarks.
-- Every scene must introduce a new story beat, visual example or reveal. Avoid repetitive imagery.
-- Keep on_screen_text short (2-5 words), not full sentences.
+- First 2-3 seconds: open in the middle of an interesting situation.
+- Write a miniature visual screenplay, not a slideshow.
+- Use one consistent original cartoon protagonist in every scene: young adult,
+  short dark hair, blue shirt, dark trousers and white shoes.
+- Story progression: setup, problem, discovery, attempt, result and takeaway.
+- Each visual_prompt describes setting, physical action, facial emotion, prop,
+  camera framing and transition into the next scene.
+- Polished 2D cartoon illustration, expressive poses, layered backgrounds,
+  visual metaphors and vertical 9:16 composition.
+- Avoid photorealistic stock imagery, generic posters and text in images.
+- Keep on_screen_text short (2-5 words).
 - Narration should be natural, friendly and slightly relaxed, with clear pauses.
 - Finish with a memorable practical takeaway, not a forced follow request.
 
@@ -118,7 +113,7 @@ Return ONLY valid JSON:
     {{
       "duration": 7,
       "narration": "Natural spoken narration.",
-      "visual_prompt": "Realistic documentary-style scene matching the narration, natural subject action, setting, camera framing and movement.",
+      "visual_prompt": "Original 2D cartoon screenplay scene showing protagonist action, emotion, setting, props, camera framing and transition.",
       "on_screen_text": "Short key phrase"
     }}
   ]
