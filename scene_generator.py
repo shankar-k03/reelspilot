@@ -33,8 +33,8 @@ VISUAL REQUIREMENTS:
 - Match the exact action, objects and idea described in the scene.
 - Compose for a phone screen with one clear visual focal point and useful depth.
 - Vary camera angle and environment between scenes while keeping a coherent premium visual style.
-- Leave uncluttered negative space for separately added captions and hand-drawn annotations.
-- No text, captions, letters, logos or watermarks.
+- Keep the frame visually clean and natural, with the subject and environment clearly visible.
+- No text, captions, letters, logos, watermarks, circles, arrows, pointers, outlines, highlights, diagrams, charts, stickers, labels, UI elements, graphic shapes or overlay annotations.
 """
 
     last_error = None
