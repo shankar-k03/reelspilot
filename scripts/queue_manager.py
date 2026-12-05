@@ -6,7 +6,10 @@ from zoneinfo import ZoneInfo
 from database import get_all_reels, update_reel
 from cloud_uploader import get_video_url
 from reel_validator import validate_reel
-from instagram_publisher import (\n    publish_video as publish_instagram,\n    InstagramPublishUncertain,\n)
+from instagram_publisher import (
+    publish_video as publish_instagram,
+    InstagramPublishUncertain,
+)
 from instagram_status import verify_published_reel
 from youtube_publisher import publish_short, YouTubeUploadUncertain
 from cloud_cleanup import delete_published_video
