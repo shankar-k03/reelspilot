@@ -105,25 +105,22 @@ def generate_scene_image(prompt, scene_number):
         return _local_scene_image(prompt, scene_number)
 
     full_prompt = f"""
-Create one frame from a polished 2D animated educational explainer in vertical 9:16 format.
+Create a premium, realistic visual for a vertical 9:16 educational documentary Reel.
 
-Scene description: {prompt}
+Exact scene to depict: {prompt}
 
-Visual identity:
-- Premium hand-crafted 2D cartoon storybook animation, like a polished
-  educational animated short, not a static infographic or photo montage.
-- Rich illustrated setting with layered foreground, middle-ground and background.
-- Warm cinematic lighting, expressive color, clean outlines and soft painted texture.
-- Treat this as one continuous story world; use a consistent palette and recurring
-  locations/props when the screenplay calls for them.
-- The video renderer adds the same animated main protagonist in the lower-middle
-  foreground, so keep that area clear of people and important text.
-- Show the story through large readable props, environmental details, visual
-  metaphors and supporting objects that match this exact scene's action.
-- Change the environment and prop arrangement meaningfully between scenes.
-- Compose for a phone screen in vertical 9:16; keep key story objects large.
-- No photorealism, no stock-photo look, no random decorative clutter.
-- No written words, captions, letters, logos or watermarks.
+VISUAL REQUIREMENTS:
+- Realistic documentary/editorial photography, not illustration or cartoon art.
+- Show a natural, believable real-world setting and objects directly related to the scene.
+- Use realistic people only when the scene requires a person; natural body proportions,
+  authentic clothing, believable expressions and candid actions.
+- Use cinematic natural lighting, realistic textures, depth, carefully composed close-ups
+  and strong visual clarity on a phone screen.
+- Match the scene's exact action and meaning. Do not substitute generic symbolic artwork.
+- Each scene should have a noticeably different but story-consistent composition.
+- Leave some clean negative space for animated sketch annotations added during editing.
+- No cartoon characters, mascots, stick figures, 2D/3D animated people or storybook style.
+- No written words, letters, captions, arrows, diagrams, logos or watermarks.
 """
 
     last_error = None
