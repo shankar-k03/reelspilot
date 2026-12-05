@@ -33,7 +33,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements.txt
       - name: Compile analytics collector
         run: python -m py_compile analytics_collector.py
       - name: Collect published-post analytics
