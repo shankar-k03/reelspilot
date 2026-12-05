@@ -135,15 +135,24 @@ def process_reel(reel):
         logging.exception("Could not prepare video %s.", reel_id)
         updates = {}
         if instagram_pending:
+            attempts = int(reel.get("attempts") or 0) + 1
             updates.update({
-                "status": "pending",
+                "attempts": attempts,
+                "status": "failed" if attempts >= MAX_ATTEMPTS else "pending",
                 "error": f"Video preparation failed: {error}"
             })
+            reel["attempts"] = attempts
+            reel["status"] = updates["status"]
+            safe_report(reel_id, updates["status"], attempts, str(error))
         if youtube_pending:
+            attempts = int(reel.get("youtube_attempts") or 0) + 1
             updates.update({
-                "youtube_status": "pending",
+                "youtube_attempts": attempts,
+                "youtube_status": "failed" if attempts >= MAX_ATTEMPTS else "pending",
                 "youtube_error": f"Video preparation failed: {error}"
             })
+            reel["youtube_attempts"] = attempts
+            reel["youtube_status"] = updates["youtube_status"]
         if updates:
             update_reel(reel_id, updates)
         return
