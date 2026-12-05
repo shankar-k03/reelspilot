@@ -56,8 +56,11 @@ def _render_animated_scene(scene, image_path, index):
         "-crf", "23", "-pix_fmt", "yuv420p", "-r", "30",
         "-movflags", "+faststart", str(clip_path)
     ]
-    _run(command, f"Animated scene {index}")
-    shutil.rmtree(frames_dir, ignore_errors=True)
+    try:
+        _run(command, f"Animated scene {index}")
+    finally:
+        shutil.rmtree(frames_dir, ignore_errors=True)
+
     logger.info("Rendered realistic scene with sketch annotations %s", index)
     return clip_path
 
