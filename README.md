@@ -2,7 +2,7 @@
 
 **Create and publish short educational Instagram Reels with GitHub Actions.**
 
-ReelsPilot is an evolving automation project that researches educational topics, drafts short scripts, generates photorealistic scenes with sketch annotations, narration, subtitles and music, stores videos in Supabase, and publishes them to an Instagram Professional account.
+ReelsPilot is an evolving automation project that researches educational topics, drafts short scripts, generates photorealistic scenes with sketch annotations, narration, subtitles and music, stores videos in Supabase, and publishes them to Instagram and YouTube.
 
 ## Start here
 
@@ -27,6 +27,7 @@ Viewing this repository or forking it does not give the maintainer access to you
 - FFmpeg video assembly
 - Supabase queue and private video storage
 - Instagram Reel publishing and post-publication verification
+- YouTube Shorts publishing
 - Scheduled GitHub Actions runs
 
 ## Schedule
