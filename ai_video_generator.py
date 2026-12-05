@@ -62,6 +62,7 @@ def build_youtube_metadata(script, topic):
 
 
 def generate_daily_reel():
+    preview_only = os.getenv("REELSPILOT_PREVIEW_ONLY", "").lower() == "true"
     db = get_database()
     now = datetime.now(IST)
     today = now.date().isoformat()
@@ -69,15 +70,16 @@ def generate_daily_reel():
     reel_id = f"reel_{now.strftime('%Y%m%d')}_{slot}"
     filename = f"{reel_id}.mp4"
 
-    existing = (
-        db.table("reelspilot_queue")
-        .select("id")
-        .eq("id", reel_id)
-        .execute()
-    )
-    if existing.data:
-        logger.info("This Reel already exists. Skipping generation.")
-        return
+    if not preview_only:
+        existing = (
+            db.table("reelspilot_queue")
+            .select("id")
+            .eq("id", reel_id)
+            .execute()
+        )
+        if existing.data:
+            logger.info("This Reel already exists. Skipping generation.")
+            return
 
     if not os.getenv("NVIDIA_API_KEY"):
         raise RuntimeError("NVIDIA_API_KEY is missing.")
@@ -94,6 +96,14 @@ def generate_daily_reel():
         video_path = Path(assemble_reel(script))
         if not video_path.exists():
             raise RuntimeError("Video assembly produced no file.")
+
+        if preview_only:
+            preview_dir = Path("preview_output")
+            preview_dir.mkdir(parents=True, exist_ok=True)
+            preview_file = preview_dir / filename
+            shutil.copy2(video_path, preview_file)
+            logger.info("PREVIEW ONLY: saved sample video to %s; no queue or publishing changes made.", preview_file)
+            return
 
         storage = db.storage.from_(BUCKET)
         storage.upload(
