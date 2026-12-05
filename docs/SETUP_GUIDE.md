@@ -1,6 +1,6 @@
 # ReelsPilot — setup guide
 
-ReelsPilot is a GitHub Actions project that researches an educational topic, writes a short script, generates illustrated scenes, adds narration/subtitles/music, stores the finished MP4 in Supabase, and publishes it to an Instagram Professional account.
+ReelsPilot is a GitHub Actions project that researches an educational topic, writes a short script, generates photorealistic scenes with sketch annotations, narration/subtitles/music, stores the finished MP4 in Supabase, and publishes it to an Instagram Professional account.
 
 This guide is for **your own fork and your own accounts**. Running someone else's copy does not publish to your Instagram. Each person must configure their own API credentials and Instagram account.
 
@@ -110,7 +110,7 @@ The current default model is configured in the source code. Model availability a
 The current scene generator sends a POST request to `CLOUDFLARE_AI_URL` with a JSON body like:
 
 ```json
-{"prompt":"A vertical 2D educational illustration..."}
+{"prompt":"A photorealistic cinematic scene for a vertical 9:16 educational video..."}
 ```
 
 The endpoint must return the generated image as base64 text (or a base64 data URL). A normal JSON response containing an image URL is **not** compatible with the current scene generator unless you adapt the code.
