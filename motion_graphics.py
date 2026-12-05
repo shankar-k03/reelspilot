@@ -84,6 +84,64 @@ def _sketch(draw, frame, kind, scene_index):
             draw.ellipse((x-12, y-12, x+12, y+12), outline=gold, width=4)
 
 
+
+def _draw_cartoon_protagonist(draw, frame, scene_index, prompt):
+    """Draw a consistent, simply animated original cartoon protagonist."""
+    t = frame / FPS
+    text = str(prompt).lower()
+    walking = any(word in text for word in ("walk", "run", "move", "journey", "arrive"))
+    thinking = any(word in text for word in ("think", "idea", "wonder", "question", "confused"))
+    celebrating = any(word in text for word in ("win", "success", "achieve", "happy", "celebrate", "result"))
+    pointing = any(word in text for word in ("show", "point", "explain", "discover", "reveal"))
+
+    bob = int(5 * math.sin(t * (7 if walking else 3) + scene_index))
+    cx, cy = 270, 710 + bob
+    skin = (235, 181, 139, 255)
+    outline = (35, 37, 48, 255)
+    blue = (52, 126, 224, 255)
+    dark = (37, 48, 68, 255)
+    white = (250, 250, 245, 255)
+
+    # Legs animate in opposite phases when walking.
+    stride = int(20 * math.sin(t * 7 + scene_index)) if walking else 0
+    draw.line((cx-15, cy+65, cx-22+stride, cy+132), fill=dark, width=17)
+    draw.line((cx+15, cy+65, cx+22-stride, cy+132), fill=dark, width=17)
+    draw.ellipse((cx-48+stride, cy+122, cx-8+stride, cy+143), fill=white, outline=outline, width=3)
+    draw.ellipse((cx+8-stride, cy+122, cx+48-stride, cy+143), fill=white, outline=outline, width=3)
+
+    # Torso and arms.
+    draw.rounded_rectangle((cx-43, cy-18, cx+43, cy+82), radius=24,
+                           fill=blue, outline=outline, width=4)
+    arm_swing = int(18 * math.sin(t * 7 + scene_index)) if walking else 0
+    if celebrating:
+        draw.line((cx-34, cy+2, cx-65, cy-52), fill=skin, width=16)
+        draw.line((cx+34, cy+2, cx+65, cy-52), fill=skin, width=16)
+    elif thinking:
+        draw.line((cx+34, cy+2, cx+58, cy-42), fill=skin, width=16)
+        draw.ellipse((cx+48, cy-54, cx+68, cy-34), fill=skin, outline=outline, width=2)
+        draw.line((cx-34, cy+2, cx-57, cy+42), fill=skin, width=16)
+    elif pointing:
+        draw.line((cx+34, cy+2, cx+88, cy-28), fill=skin, width=16)
+        draw.line((cx-34, cy+2, cx-52, cy+40), fill=skin, width=16)
+    else:
+        draw.line((cx-34, cy+2, cx-58, cy+38+arm_swing), fill=skin, width=16)
+        draw.line((cx+34, cy+2, cx+58, cy+38-arm_swing), fill=skin, width=16)
+
+    # Head, hair and simple expressive face.
+    draw.ellipse((cx-39, cy-105, cx+39, cy-22), fill=skin, outline=outline, width=4)
+    draw.pieslice((cx-41, cy-111, cx+41, cy-31), 180, 360,
+                  fill=(43, 35, 34, 255), outline=outline, width=3)
+    draw.ellipse((cx-19, cy-72, cx-11, cy-63), fill=outline)
+    draw.ellipse((cx+11, cy-72, cx+19, cy-63), fill=outline)
+    if thinking:
+        draw.arc((cx-13, cy-55, cx+15, cy-37), 190, 330, fill=outline, width=3)
+    else:
+        draw.arc((cx-13, cy-58, cx+15, cy-42), 10, 170, fill=outline, width=3)
+
+    # Small white collar detail.
+    draw.polygon([(cx-13, cy-18), (cx, cy-4), (cx+13, cy-18)],
+                 fill=white, outline=outline)
+
 def generate_motion_frames(scene, scene_index, output_dir):
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -96,6 +154,9 @@ def generate_motion_frames(scene, scene_index, output_dir):
         image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image, "RGBA")
         _sketch(draw, frame, kind, scene_index)
+        _draw_cartoon_protagonist(
+            draw, frame, scene_index, scene.get("visual_prompt", "")
+        )
         path = output_dir / f"frame_{frame:05d}.png"
         image.save(path)
         paths.append(path)
