@@ -58,8 +58,8 @@ def generate_video_script(selected_topic):
         raise RuntimeError("NVIDIA_API_KEY is missing.")
 
     prompt = f"""
-You are a careful educational cartoon screenplay writer for a 60-second
-animated explainer Reel. Write original narration in natural spoken English.
+You are a careful educational visual storyteller for a 60-second
+photorealistic cinematic explainer Reel. Write original narration in natural spoken English.
 
 TOPIC: {selected_topic['topic']}
 CATEGORY: {selected_topic['category']}
@@ -85,18 +85,18 @@ NON-NEGOTIABLE ACCURACY:
 - Make the viewer learn one useful idea and one practical action.
 - Avoid generic motivational filler and exaggerated clickbait.
 
-SCREENPLAY AND CARTOON STORY STYLE:
+CINEMATIC VISUAL STORY STYLE:
 - 6 to 8 scenes, total duration 45-60 seconds.
 - First 2-3 seconds: open in the middle of an interesting situation.
-- Write a miniature visual screenplay, not a slideshow.
-- Use one consistent original cartoon protagonist in every scene: young adult,
-  short dark hair, blue shirt, dark trousers and white shoes.
+- Write a miniature live-action-style visual story, not a slideshow.
+- Do not use a cartoon protagonist, mascot, animated human character or recurring illustrated person.
+- Show realistic environments, real objects and believable human actions only when useful.
 - Story progression: setup, problem, discovery, attempt, result and takeaway.
 - Each visual_prompt describes setting, physical action, facial emotion, prop,
   camera framing and transition into the next scene.
-- Polished 2D cartoon illustration, expressive poses, layered backgrounds,
-  visual metaphors and vertical 9:16 composition.
-- Avoid photorealistic stock imagery, generic posters and text in images.
+- Premium photorealistic cinematic imagery, natural materials, realistic lighting,
+  varied camera framing, subtle visual metaphors and vertical 9:16 composition.
+- Avoid cartoon art, flat illustrations, generic posters and text inside images.
 - Keep on_screen_text short (2-5 words).
 - Narration should be natural, friendly and slightly relaxed, with clear pauses.
 - Finish with a memorable practical takeaway, not a forced follow request.
@@ -113,7 +113,7 @@ Return ONLY valid JSON:
     {{
       "duration": 7,
       "narration": "Natural spoken narration.",
-      "visual_prompt": "Original 2D cartoon screenplay scene showing protagonist action, emotion, setting, props, camera framing and transition.",
+      "visual_prompt": "Photorealistic cinematic scene showing realistic setting, action, props, camera framing, lighting and transition.",
       "on_screen_text": "Short key phrase"
     }}
   ]
@@ -177,7 +177,7 @@ Use this JSON structure:
     {{
       "duration": 7,
       "narration": "Natural spoken narration.",
-      "visual_prompt": "Detailed animated scene and character action.",
+      "visual_prompt": "Detailed photorealistic cinematic scene with believable real-world action.",
       "on_screen_text": "Short key phrase"
     }}
   ]
