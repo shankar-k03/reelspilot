@@ -6,6 +6,7 @@ import requests
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from google.auth.transport.requests import Request
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,11 @@ def get_youtube_service():
         client_secret=client_secret,
         scopes=[YOUTUBE_SCOPE],
     )
+
+    # Refresh OAuth credentials before beginning a resumable upload. An
+    # expired/revoked token is an authentication failure, not an uncertain
+    # publication, because no video upload request has started yet.
+    credentials.refresh(Request())
 
     return build(
         "youtube",
