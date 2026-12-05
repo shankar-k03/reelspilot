@@ -63,7 +63,6 @@ jobs:
           required = [
               "SUPABASE_URL", "SUPABASE_SECRET_KEY",
               "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USER_ID",
-              "INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET",
               "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
               "YOUTUBE_REFRESH_TOKEN", "NVIDIA_API_KEY",
               "CLOUDFLARE_AI_URL",
@@ -75,7 +74,12 @@ jobs:
           PY
 
       - name: Monitor Instagram token validity and expiry
+        if: ${{ env.INSTAGRAM_APP_ID != '' && env.INSTAGRAM_APP_SECRET != '' }}
         run: python scripts/token_monitor.py
+
+      - name: Skip token expiry inspection when Meta app credentials are not configured
+        if: ${{ env.INSTAGRAM_APP_ID == '' || env.INSTAGRAM_APP_SECRET == '' }}
+        run: echo "::warning title=Instagram token monitoring skipped::Add INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET to enable expiry inspection. Publishing will continue using the existing token."
 
       - name: Compile Python files
         run: |
