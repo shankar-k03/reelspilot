@@ -1,0 +1,55 @@
+name: ReelsPilot Safe Video Preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      CLOUDFLARE_AI_URL: ${{ secrets.CLOUDFLARE_AI_URL }}
+      PYTHONPATH: ${{ github.workspace }}
+      REELSPILOT_PREVIEW_ONLY: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compile Python files
+        run: |
+          python -m compileall -q .
+
+      - name: Generate preview only
+        run: |
+          python ai_video_generator.py
+
+      - name: Upload preview video
+        uses: actions/upload-artifact@v4
+        with:
+          name: reelspilot-preview
+          path: preview_output/*.mp4
+          if-no-files-found: error
+          retention-days: 7
