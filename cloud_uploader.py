@@ -40,9 +40,10 @@ def get_video_url(filename):
     )
 
     if not signed_url:
-        raise RuntimeError(
-            f"Could not create signed URL: {result}"
-        )
+        # Avoid logging the provider response because it may contain signed URLs.
+        error = result.get("error") or result.get("message") or "Unknown storage error"
+        detail = error if isinstance(error, str) else "provider error"
+        raise RuntimeError(f"Could not create signed URL: {detail}")
 
     # Convert relative signed URLs into full HTTPS URLs.
     if signed_url.startswith("/"):
