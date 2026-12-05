@@ -195,6 +195,48 @@ Use this JSON structure:
         script = request_script(api_key, correction_prompt)
         scenes, duration, narration_words = script_metrics(script)
 
+    # Repair invalid scene structure separately. Some model responses keep
+    # returning five scenes even after the combined correction request.
+    if not 6 <= len(scenes) <= 8:
+        structure_repair_prompt = f"""
+Rebuild the scene list for this Reel. The previous answer had {len(scenes)}
+scenes, but the required count is exactly 7.
+Return a COMPLETE valid JSON script with exactly 7 scenes.
+Keep the same verified topic, source, factual meaning and practical takeaway.
+Do not invent research facts, statistics, quotations or experiment details.
+Each scene must contain duration, narration, visual_prompt and on_screen_text.
+Durations must be whole seconds and total 50-55 seconds.
+Combined narration must be 100-115 spoken words, with about 14-17 words
+per scene. Visuals must be photorealistic live-action cinematic scenes.
+Do not omit or merge scenes. Return JSON only, with no markdown.
+
+Verified topic and source:
+{json.dumps(selected_topic, ensure_ascii=False)}
+
+Draft to rebuild:
+{json.dumps(script, ensure_ascii=False)}
+
+JSON shape:
+{{
+  "title": "Short title",
+  "duration_seconds": 52,
+  "genre": "educational psychology",
+  "music_mood": "curious and thoughtful",
+  "source_note": "Source attribution",
+  "source_url": "",
+  "scenes": [
+    {{
+      "duration": 7,
+      "narration": "14 to 17 spoken words for this scene.",
+      "visual_prompt": "Detailed photorealistic cinematic scene with believable real-world action.",
+      "on_screen_text": "Short key phrase"
+    }}
+  ]
+}}
+"""
+        script = request_script(api_key, structure_repair_prompt)
+        scenes, duration, narration_words = script_metrics(script)
+
     # A second, narration-only repair handles models that ignore the first
     # correction's word-count target. Allocate words per scene to make the
     # 90-145 word requirement concrete without adding unsupported claims.
