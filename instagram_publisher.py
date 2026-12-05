@@ -14,6 +14,11 @@ PROCESSING_TIMEOUT = 600
 POLL_INTERVAL = 5
 
 
+class InstagramPublishUncertain(RuntimeError):
+    """The publish request may have reached Instagram; never retry blindly."""
+
+
+
 def get_credentials():
     token = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
     user_id = os.getenv("INSTAGRAM_USER_ID", "").strip()
@@ -138,22 +143,27 @@ def publish_reel(container_id):
 
     logger.info("Publishing Instagram Reel...")
 
-    response = requests.post(
-        f"{BASE_URL}/{user_id}/media_publish",
-        data={
-            "creation_id": container_id,
-            "access_token": token,
-        },
-        timeout=TIMEOUT,
-    )
+    try:
+        response = requests.post(
+            f"{BASE_URL}/{user_id}/media_publish",
+            data={
+                "creation_id": container_id,
+                "access_token": token,
+            },
+            timeout=TIMEOUT,
+        )
+    except requests.RequestException as error:
+        raise InstagramPublishUncertain(
+            f"Instagram publish request outcome is unknown: {error}"
+        ) from error
 
     data = check_response(response, "Reel publishing")
 
     media_id = data.get("id")
 
     if not media_id:
-        raise RuntimeError(
-            f"No published Instagram media ID returned: {data}"
+        raise InstagramPublishUncertain(
+            f"Instagram accepted the publish request but returned no media ID: {data}"
         )
 
     logger.info("Instagram Reel publishing request accepted.")
