@@ -154,9 +154,6 @@ def generate_motion_frames(scene, scene_index, output_dir):
         image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image, "RGBA")
         _sketch(draw, frame, kind, scene_index)
-        _draw_cartoon_protagonist(
-            draw, frame, scene_index, scene.get("visual_prompt", "")
-        )
         path = output_dir / f"frame_{frame:05d}.png"
         image.save(path)
         paths.append(path)
