@@ -47,26 +47,41 @@ def find_due_reel(reels):
         ) else "evening"
 
     expected_id = f"reel_{now.strftime('%Y%m%d')}_{slot}"
-    logging.info("Looking for today's %s Reel.", slot)
+    logging.info("Looking for pending Reel work (today's slot: %s).", slot)
 
-    for reel in reels:
-        if reel.get("id") != expected_id:
+    # Process the oldest due queue item first so a missed/failed prior-day
+    # Reel is not permanently stranded when the next schedule slot arrives.
+    ordered_reels = sorted(
+        reels,
+        key=lambda item: (
+            str(item.get("scheduled_date") or "9999-12-31"),
+            str(item.get("id") or ""),
+        ),
+    )
+
+    for reel in ordered_reels:
+        scheduled_date = str(reel.get("scheduled_date") or "")
+        if not scheduled_date or scheduled_date > today:
             continue
-        if str(reel.get("scheduled_date") or "") != today:
+
+        # Do not process today's later slot early, but allow overdue records.
+        if scheduled_date == today and reel.get("id") != expected_id:
             continue
+
+        reel_id = reel.get("id")
 
         # A runner may be cancelled after marking a platform as in-flight.
-        # Never blindly retry these states: the remote platform may already have
-        # accepted the upload. Move them to an explicit manual-verification state.
+        # Never blindly retry these states: the remote platform may already
+        # have accepted the upload. Move them to an explicit manual-verification state.
         if reel.get("status") == "publishing":
-            update_reel(expected_id, {
+            update_reel(reel_id, {
                 "status": "publish_uncertain",
                 "error": "Previous run stopped while Instagram publishing was in progress. Check Instagram before retrying."
             })
             reel["status"] = "publish_uncertain"
 
         if reel.get("youtube_status") == "uploading":
-            update_reel(expected_id, {
+            update_reel(reel_id, {
                 "youtube_status": "publish_uncertain",
                 "youtube_error": "Previous run stopped while YouTube upload was in progress. Check YouTube Studio before retrying."
             })
@@ -76,11 +91,10 @@ def find_due_reel(reels):
         youtube_pending = reel.get("youtube_status", "pending") == "pending"
 
         if not instagram_pending and not youtube_pending:
-            logging.info("No pending platform uploads for %s.", expected_id)
-            return None
+            continue
 
         if instagram_pending and int(reel.get("attempts") or 0) >= MAX_ATTEMPTS:
-            update_reel(expected_id, {
+            update_reel(reel_id, {
                 "status": "failed",
                 "error": "Instagram maximum attempts reached"
             })
@@ -88,7 +102,7 @@ def find_due_reel(reels):
             instagram_pending = False
 
         if youtube_pending and int(reel.get("youtube_attempts") or 0) >= MAX_ATTEMPTS:
-            update_reel(expected_id, {
+            update_reel(reel_id, {
                 "youtube_status": "failed",
                 "youtube_error": "YouTube maximum attempts reached"
             })
@@ -96,11 +110,10 @@ def find_due_reel(reels):
             youtube_pending = False
 
         if instagram_pending or youtube_pending:
+            logging.info("Selected due Reel %s for processing.", reel_id)
             return reel
 
-        return None
-
-    logging.info("No pending %s Reel found.", slot)
+    logging.info("No pending Reel is due for processing.")
     return None
 
 
