@@ -62,11 +62,17 @@ def configure_tenant(user_id, connections):
 
 
 def process_generation_jobs(db):
+    stale_before = (datetime.now(timezone.utc) - __import__("datetime").timedelta(hours=2)).isoformat()
+    db.table("reelspilot_jobs").update({
+        "status": "queued",
+        "error": "Recovered after an interrupted worker run.",
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }).eq("job_type", "generate").eq("status", "running").lt("updated_at", stale_before).execute()
     jobs = db.table("reelspilot_jobs").select(
         "id,user_id,content_id,payload"
     ).eq("job_type", "generate").eq("status", "queued").lte(
         "run_after", datetime.now(timezone.utc).isoformat()
-    ).order("created_at").limit(5).execute().data or []
+    ).order("created_at").limit(2).execute().data or []
     for job in jobs:
         job_id = job["id"]
         user_id = job["user_id"]
@@ -134,7 +140,7 @@ def process_approved_queue(db):
         reels = get_all_reels()
         cleanup_old_published_videos(reels)
         # Process all due approved items for this user in one scheduled run.
-        for _ in range(20):
+        for _ in range(2):
             reels = get_all_reels()
             reel = find_due_reel(reels)
             if reel is None:
