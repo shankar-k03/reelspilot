@@ -164,12 +164,20 @@ def health():
 def get_profile(request: Request):
     user = current_user(request)
     db = db_client()
-    response = db.table("reelspilot_profiles").select("*").eq("user_id", user["id"]).maybe_single().execute()
-    if response.data:
-        return {"profile": response.data}
-    profile = {"user_id": user["id"], "display_name": user["email"].split("@")[0], "workspace_name": "My creator studio"}
-    db.table("reelspilot_profiles").upsert(profile).execute()
-    return {"profile": profile}
+    # Use a list response instead of maybe_single(); the latter can return
+    # None in some client/server combinations when no row exists.
+    response = db.table("reelspilot_profiles").select("*").eq("user_id", user["id"]).limit(1).execute()
+    rows = getattr(response, "data", None) if response is not None else None
+    if rows:
+        return {"profile": rows[0]}
+    profile = {
+        "user_id": user["id"],
+        "display_name": (user.get("email") or "Creator").split("@")[0],
+        "workspace_name": "My creator studio",
+    }
+    saved = db.table("reelspilot_profiles").upsert(profile).execute()
+    saved_rows = getattr(saved, "data", None) if saved is not None else None
+    return {"profile": saved_rows[0] if saved_rows else profile}
 
 
 @app.put("/api/profile")
