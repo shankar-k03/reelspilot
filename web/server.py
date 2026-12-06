@@ -176,7 +176,7 @@ def dashboard(request: Request):
         "id,user_id,video_filename,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,created_at"
     ).eq("user_id", user["id"]).order("created_at", desc=True).limit(100).execute().data or []
     content = db.table("reelspilot_content").select(
-        "id,title,prompt,category,status,created_at,scheduled_at"
+        "id,title,prompt,category,status,created_at,scheduled_at,video_path,source_data,script"
     ).eq("user_id", user["id"]).order("created_at", desc=True).limit(100).execute().data or []
     return {"reels": reels, "content": content}
 
@@ -203,6 +203,27 @@ def create_generation(payload: GenerateRequest, request: Request):
         "payload": payload.model_dump(),
     }).execute().data[0]
     return {"content_id": content["id"], "job_id": job["id"], "status": "queued"}
+
+
+@app.post("/api/content/{content_id}/approve")
+def approve_content(content_id: str, request: Request):
+    user = current_user(request)
+    db = db_client()
+    content = db.table("reelspilot_content").select("id,status").eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
+    if not content:
+        raise HTTPException(404, "This content item was not found in your workspace.")
+    if content["status"] != "review":
+        raise HTTPException(409, "Only videos waiting for review can be approved.")
+    queued = db.table("reelspilot_queue").select("id").eq("content_id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
+    if not queued:
+        raise HTTPException(409, "The rendered video is not in the publishing queue yet.")
+    db.table("reelspilot_queue").update({
+        "status": "pending", "youtube_status": "pending"
+    }).eq("content_id", content_id).eq("user_id", user["id"]).execute()
+    db.table("reelspilot_content").update({
+        "status": "approved", "updated_at": datetime.now(timezone.utc).isoformat()
+    }).eq("id", content_id).eq("user_id", user["id"]).execute()
+    return {"status": "approved", "message": "Approved. The publishing worker will publish to your connected channels."}
 
 
 @app.get("/api/connections")
@@ -287,6 +308,7 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
                         page_token, None, token_data.get("expires_in"),
                         ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish"],
                         {"page_id": linked.get("id"), "page_name": linked.get("name")})
+        db.table("reelspilot_queue").update({"status": "pending"}).eq("user_id", owner["user_id"]).eq("status", "not_connected").execute()
         return safe_redirect("connected", "Instagram")
     except Exception:
         return safe_redirect("connection_error", "Instagram connection could not be completed. Check account type, Meta app permissions and callback configuration.")
@@ -324,6 +346,7 @@ def youtube_callback(code: str = "", state: str = "", error: str = ""):
                         access_token, token_data.get("refresh_token"), token_data.get("expires_in"),
                         ["youtube.upload", "youtube.readonly", "yt-analytics.readonly"],
                         {"channel_id": channel["id"]})
+        db.table("reelspilot_queue").update({"youtube_status": "pending"}).eq("user_id", owner["user_id"]).eq("youtube_status", "not_connected").execute()
         return safe_redirect("connected", "YouTube")
     except Exception:
         return safe_redirect("connection_error", "YouTube connection could not be completed. Check OAuth consent, channel access and callback configuration.")
