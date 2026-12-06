@@ -130,6 +130,7 @@ create table if not exists public.reelspilot_analytics (
 );
 alter table public.reelspilot_analytics add column if not exists user_id uuid references auth.users(id) on delete cascade;
 create unique index if not exists reelspilot_analytics_user_reel_uidx on public.reelspilot_analytics(user_id,reel_id);
+create index if not exists reelspilot_analytics_user_collected_idx on public.reelspilot_analytics(user_id,collected_at desc);
 
 -- User-owned metadata/content is available only to its owner.
 alter table public.reelspilot_profiles enable row level security;
