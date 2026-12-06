@@ -120,11 +120,12 @@ def find_due_reel(reels):
 def process_reel(reel):
     reel_id = reel["id"]
     filename = reel["video_filename"]
+    storage_path = reel.get("storage_path") or filename
     instagram_pending = reel.get("status") == "pending"
     youtube_pending = reel.get("youtube_status", "pending") == "pending"
 
     try:
-        video_url = get_video_url(filename)
+        video_url = get_video_url(filename, storage_path=storage_path)
         valid, message = validate_reel(video_url)
         if not valid:
             raise RuntimeError(f"Video validation failed: {message}")
@@ -273,7 +274,7 @@ def process_reel(reel):
         and not latest.get("deleted_from_storage")
     ):
         try:
-            deleted = delete_published_video(filename, latest)
+            deleted = delete_published_video(storage_path, latest)
             if deleted is not True:
                 raise RuntimeError("Supabase did not confirm successful storage deletion.")
             update_reel(reel_id, {
@@ -309,7 +310,7 @@ def cleanup_old_published_videos(reels):
         ):
             continue
 
-        filename = reel.get("video_filename")
+        filename = reel.get("storage_path") or reel.get("video_filename")
         try:
             deleted = delete_published_video(filename, reel)
             if deleted is not True:
