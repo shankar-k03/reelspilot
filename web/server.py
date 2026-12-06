@@ -287,15 +287,22 @@ def retry_content(content_id: str, request: Request):
         raise HTTPException(404, "This content item was not found in your workspace.")
     if content["status"] != "failed" or content.get("video_path"):
         raise HTTPException(409, "Only failed generations without a rendered video can be retried.")
-    job = db.table("reelspilot_jobs").select("id").eq(
+    active_jobs = db.table("reelspilot_jobs").select("id").eq(
+        "user_id", user["id"]
+    ).eq("job_type", "generate").in_("status", ["queued", "running"]).limit(3).execute().data or []
+    if len(active_jobs) >= 2:
+        raise HTTPException(429, "You already have two videos in production.")
+    job = db.table("reelspilot_jobs").select("id,attempts").eq(
         "content_id", content_id
     ).eq("user_id", user["id"]).eq("job_type", "generate").order(
         "created_at", desc=True
     ).limit(1).execute().data
     if not job:
         raise HTTPException(404, "The original generation job was not found.")
+    if int(job[0].get("attempts") or 0) >= 3:
+        raise HTTPException(429, "This video has reached its three generation attempts.")
     db.table("reelspilot_jobs").update({
-        "status": "queued", "attempts": 0, "error": None,
+        "status": "queued", "attempts": int(job[0].get("attempts") or 0) + 1, "error": None,
         "run_after": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat()
     }).eq("id", job[0]["id"]).eq("user_id", user["id"]).execute()
