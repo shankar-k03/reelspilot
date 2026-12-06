@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./config.js"></script>
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -64,7 +65,7 @@
       <header class="topbar"><button id="mobile-menu" class="icon-button mobile-only" aria-label="Open menu">☰</button><div class="breadcrumb">Workspace <span>/</span> <b id="breadcrumb-page">Overview</b></div><div class="top-actions"><span class="top-date" id="top-date"></span><button class="icon-button" id="refresh-btn" title="Refresh">↻</button><button class="top-avatar" id="top-avatar">C</button></div></header>
       <div class="page-content">
         <section class="page active" id="page-overview">
-          <div class="welcome-row"><div><div class="eyebrow">SUNDAY, DECEMBER 6 · CREATOR OVERVIEW</div><h1>Good to see you<span class="wave"> ✦</span></h1><p class="muted">Your ideas are ready to become something worth watching.</p></div><button class="btn btn-primary" data-go="studio"> <span>✧</span> Create a video</button></div>
+          <div class="welcome-row"><div><div class="eyebrow" id="overview-date">CREATOR OVERVIEW</div><h1>Good to see you<span class="wave"> ✦</span></h1><p class="muted">Your ideas are ready to become something worth watching.</p></div><button class="btn btn-primary" data-go="studio"> <span>✧</span> Create a video</button></div>
           <div class="hero-banner"><div class="hero-glow"></div><div class="hero-content"><span class="hero-kicker">YOUR CREATOR COMMAND CENTER</span><h2>Make every idea<br>count.</h2><p>One workspace. Your channels. A smarter content engine.</p><button class="btn btn-light" data-go="planner">Plan your next video <span>→</span></button></div><div class="hero-visual"><div class="hero-ring ring-a"></div><div class="hero-ring ring-b"></div><div class="hero-play">▶</div><div class="hero-mini-card"><span class="mini-wave">▂▅▃▇▅▂▆</span><small>CREATION IN MOTION</small></div><div class="hero-float f1">✦ AI research</div><div class="hero-float f2">↗ Auto-publish</div></div></div>
           <div class="section-heading"><div><h3>Performance snapshot</h3><p class="muted">A live look at your publishing workspace</p></div><span class="period-chip">All time <span>⌄</span></span></div>
           <div class="metric-grid">
