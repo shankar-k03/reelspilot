@@ -400,15 +400,31 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         long_response.raise_for_status()
         token_data = long_response.json()
         token = token_data["access_token"]
+        # Fetch Pages first, then query each Page for its linked Instagram
+        # professional account. Some Graph API responses omit the nested
+        # instagram_business_account field from /me/accounts.
         pages_response = requests.get(f"{META_GRAPH}/me/accounts", params={
-            "fields": "id,name,access_token,instagram_business_account{id,username}", "access_token": token,
+            "fields": "id,name,access_token", "access_token": token,
         }, timeout=30)
         pages_response.raise_for_status()
         pages = pages_response.json().get("data", [])
-        linked = next((p for p in pages if p.get("instagram_business_account")), None)
-        if not linked:
-            raise RuntimeError("No Instagram Professional account was found on the authorised Facebook Pages.")
-        instagram = linked["instagram_business_account"]
+        if not pages:
+            raise RuntimeError("Meta returned no Facebook Pages for the authorised account. Check Page access and the pages_show_list permission.")
+        linked = None
+        instagram = None
+        for page in pages:
+            page_token = page.get("access_token") or token
+            instagram_response = requests.get(f"{META_GRAPH}/{page['id']}", params={
+                "fields": "instagram_business_account{id,username}",
+                "access_token": page_token,
+            }, timeout=30)
+            instagram_response.raise_for_status()
+            instagram = instagram_response.json().get("instagram_business_account")
+            if instagram and instagram.get("id"):
+                linked = page
+                break
+        if not linked or not instagram:
+            raise RuntimeError("Meta returned Facebook Pages, but none exposed a linked Instagram Professional account. Check the Page-to-Instagram connection and grant the app Instagram and Page permissions.")
         page_token = linked.get("access_token") or token
         save_connection(db, owner["user_id"], "instagram", str(instagram["id"]),
                         instagram.get("username") or linked.get("name") or "Instagram account",
