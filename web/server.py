@@ -453,13 +453,16 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         db.table("reelspilot_queue").update({"status": "pending"}).eq("user_id", owner["user_id"]).eq("status", "not_connected").execute()
         return safe_redirect("connected", "Instagram")
     except Exception as exc:
-        # RuntimeError messages here are fixed, non-secret diagnostics authored
-        # by this application. Never log provider responses, URLs, tokens or codes.
+        # Surface only safe, actionable diagnostics. Never expose provider URLs,
+        # access tokens, app secrets, authorization codes or OAuth state.
         if isinstance(exc, RuntimeError):
-            logger.error("Instagram OAuth callback failed; diagnostic=%s", str(exc)[:700])
+            diagnostic = str(exc)[:500]
+        elif isinstance(exc, HTTPException):
+            diagnostic = str(exc.detail)[:500]
         else:
-            logger.error("Instagram OAuth callback failed; exception_type=%s", type(exc).__name__)
-        return safe_redirect("connection_error", "Instagram connection failed on the server. Open Render Logs for the Instagram OAuth callback error.")
+            diagnostic = f"Server error ({type(exc).__name__}). Check the API deployment configuration."
+        logger.error("Instagram OAuth callback failed; diagnostic=%s", diagnostic)
+        return safe_redirect("connection_error", diagnostic)
 
 
 @app.get("/api/oauth/youtube/callback")
