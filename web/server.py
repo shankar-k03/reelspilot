@@ -99,14 +99,14 @@ def consume_oauth_state(db, state: str, provider: str) -> dict[str, Any]:
     if not state or len(state) > 256:
         raise HTTPException(400, "OAuth state is invalid.")
     digest = hashlib.sha256(state.encode()).hexdigest()
-    result = db.table("reelspilot_oauth_states").select("*").eq("state_hash", digest).eq("provider", provider).maybe_single().execute()
+    result = db.table("reelspilot_oauth_states").delete().eq(
+        "state_hash", digest
+    ).eq("provider", provider).gt(
+        "expires_at", datetime.now(timezone.utc).isoformat()
+    ).select("*").maybe_single().execute()
     row = result.data
     if not row:
         raise HTTPException(400, "OAuth request expired or was already used. Please reconnect.")
-    db.table("reelspilot_oauth_states").delete().eq("state_hash", digest).execute()
-    expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
-    if expiry < datetime.now(timezone.utc):
-        raise HTTPException(400, "OAuth request expired. Please reconnect.")
     return row
 
 
@@ -203,6 +203,16 @@ def create_generation(payload: GenerateRequest, request: Request):
         "payload": payload.model_dump(),
     }).execute().data[0]
     return {"content_id": content["id"], "job_id": job["id"], "status": "queued"}
+
+
+@app.get("/api/analytics")
+def get_analytics(request: Request):
+    user = current_user(request)
+    db = db_client()
+    rows = db.table("reelspilot_analytics").select("*").eq(
+        "user_id", user["id"]
+    ).order("collected_at", desc=True).limit(100).execute().data or []
+    return {"analytics": rows}
 
 
 @app.post("/api/content/{content_id}/approve")
