@@ -24,7 +24,7 @@ def delete_published_video(filename, reel):
         return True
 
     parts = filename.split("/") if isinstance(filename, str) else []
-    if not parts or any(part in ("", ".", "..") for part in parts) or "\\\\" in filename:
+    if not parts or any(part in ("", ".", "..") for part in parts) or chr(92) in filename:
         raise ValueError("Invalid storage path.")
     tenant_id = __import__("os").getenv("REELSPILOT_USER_ID", "").strip()
     if tenant_id and (len(parts) != 2 or parts[0] != tenant_id):
