@@ -6,7 +6,7 @@ message and does not modify the publishing queue.
 """
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 from supabase import create_client
@@ -116,9 +116,22 @@ def collect_all():
     else:
         queue_query = queue_query.is_("user_id", "null")
     reels = queue_query.execute().data or []
+    analytics_query = db.table("reelspilot_analytics").select("reel_id,collected_at")
+    if tenant_id:
+        analytics_query = analytics_query.eq("user_id", tenant_id)
+    else:
+        analytics_query = analytics_query.is_("user_id", "null")
+    previous = analytics_query.execute().data or []
+    recent_cutoff = datetime.now(timezone.utc) - timedelta(hours=6)
+    last_collected = {
+        row["reel_id"]: datetime.fromisoformat(row["collected_at"].replace("Z", "+00:00"))
+        for row in previous if row.get("collected_at")
+    }
     updated = 0
     for reel in reels:
         if reel.get("status") != "published" and reel.get("youtube_status") != "published":
+            continue
+        if last_collected.get(reel["id"], datetime.min.replace(tzinfo=timezone.utc)) > recent_cutoff:
             continue
         record = {
             "reel_id": reel["id"],
@@ -141,7 +154,8 @@ def collect_all():
             errors.append(f"youtube: {exc}")
         record["collection_error"] = " | ".join(errors) if errors else None
         # Do not create empty metric rows when neither platform has data.
-        if len(record) > 3 or errors:
+        has_metrics = any(key not in {"reel_id", "user_id", "collected_at", "collection_error"} for key in record)
+        if has_metrics or errors:
             conflict_target = "user_id,reel_id" if tenant_id else "reel_id"
             db.table("reelspilot_analytics").upsert(record, on_conflict=conflict_target).execute()
             updated += 1
