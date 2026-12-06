@@ -1,0 +1,39 @@
+name: Validate ReelsPilot SaaS
+
+on:
+  push:
+    branches:
+      - saas-web-app
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile all Python modules
+        run: python -m compileall -q .
+      - name: Run publishing and tenant isolation tests
+        run: python -m unittest discover -s tests -v
+      - name: Check web app assets
+        run: |
+          test -f web/index.html
+          test -f web/styles.css
+          test -f web/app.js
+          test -f web/server.py
+          test -f web/worker.py
+          test -f supabase/saas_schema.sql
