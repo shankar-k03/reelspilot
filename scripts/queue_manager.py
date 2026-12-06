@@ -65,7 +65,7 @@ def find_due_reel(reels):
             continue
 
         # Do not process today's later slot early, but allow overdue records.
-        if scheduled_date == today and not str(reel.get("id") or "").startswith(expected_id):
+        if scheduled_date == today and not reel.get("user_id") and reel.get("id") != expected_id:
             continue
 
         reel_id = reel.get("id")
