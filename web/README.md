@@ -1,0 +1,43 @@
+# ReelsPilot Studio web application
+
+This is the multi-user SaaS web interface and API foundation for ReelsPilot. It is intentionally separate from the existing Streamlit analytics page so the proven video-generation/publishing scripts can be retained and migrated incrementally.
+
+## Architecture
+
+- Browser: Supabase Auth session + ReelsPilot Studio interface.
+- API: FastAPI validates each Supabase access token, then uses a server-only Supabase key.
+- Social connections: Meta and Google OAuth run through the API. Provider tokens are encrypted at rest with Fernet and never returned to the browser.
+- Database: `supabase/saas_schema.sql` creates user-owned content/jobs/profile data, server-only OAuth connections, and user ownership on the existing publishing queue.
+- Media: private `reels-queue` bucket with user-id-prefixed paths.
+
+## Local setup
+
+1. Apply `supabase/saas_schema.sql` in a **dedicated ReelsPilot Supabase project**. Do not run it in the ImportProfit AGENT project.
+2. Copy `config.example.js` to `config.js` and set the Supabase project URL, publishable key, and API URL.
+3. Create a Python virtual environment and install the repository requirements plus FastAPI dependencies (see root `requirements.txt`).
+4. Configure the API environment variables listed below.
+5. Start the API from the repository root: `uvicorn web.server:app --host 127.0.0.1 --port 8000`.
+6. Serve the web folder with a local static server, e.g. `python -m http.server 5500 --directory web`, then open `http://127.0.0.1:5500`.
+
+## Required server environment
+
+- `SUPABASE_URL`
+- `SUPABASE_SECRET_KEY` (server only; never expose in browser config)
+- `PUBLIC_APP_URL` (for example `http://127.0.0.1:5500`)
+- `API_PUBLIC_URL` (for example `http://127.0.0.1:8000`)
+- `OAUTH_ENCRYPTION_KEY` (Fernet key; generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
+- `META_APP_ID`, `META_APP_SECRET`
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+- `NVIDIA_API_KEY`, `CLOUDFLARE_AI_URL` for generation workers
+
+Set the following OAuth callback URLs in the Meta and Google developer consoles:
+- `{API_PUBLIC_URL}/api/oauth/instagram/callback`
+- `{API_PUBLIC_URL}/api/oauth/youtube/callback`
+
+The Meta app must be configured for the Instagram API with Facebook Login and approved permissions for the intended users. Google OAuth needs YouTube upload and YouTube Analytics read scopes. Provider review, account eligibility, quotas and API policies are controlled by Meta/Google.
+
+## Current boundaries
+
+The Studio UI includes auth, workspace navigation, dashboard data, content submission, profile settings and per-user channel connection flows. The API implements auth, encrypted OAuth connection storage, profile/dashboard endpoints and generation job creation. The queue worker and per-user publisher integration are the next implementation layer; do not enable multi-user automatic publishing until that worker has been tested against separate test accounts.
+
+Deployment is deliberately not part of this work.
