@@ -296,7 +296,7 @@ def start_connection(provider: str, request: Request):
         params = {
             "client_id": client_id, "redirect_uri": redirect_uri, "state": state,
             "response_type": "code",
-            "scope": "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish",
+            "scope": "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish,instagram_manage_insights",
         }
         url = "https://www.facebook.com/" + API_VERSION + "/dialog/oauth?" + urlencode(params)
     else:
@@ -351,7 +351,7 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         save_connection(db, owner["user_id"], "instagram", str(instagram["id"]),
                         instagram.get("username") or linked.get("name") or "Instagram account",
                         page_token, None, token_data.get("expires_in"),
-                        ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish"],
+                        ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish", "instagram_manage_insights"],
                         {"page_id": linked.get("id"), "page_name": linked.get("name")})
         db.table("reelspilot_queue").update({"status": "pending"}).eq("user_id", owner["user_id"]).eq("status", "not_connected").execute()
         return safe_redirect("connected", "Instagram")
