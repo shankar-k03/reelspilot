@@ -5,7 +5,7 @@ then publishes only queue rows explicitly approved by their owner.
 """
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from cryptography.fernet import Fernet
 from supabase import create_client
@@ -62,7 +62,7 @@ def configure_tenant(user_id, connections):
 
 
 def process_generation_jobs(db):
-    stale_before = (datetime.now(timezone.utc) - __import__("datetime").timedelta(hours=2)).isoformat()
+    stale_before = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     db.table("reelspilot_jobs").update({
         "status": "queued",
         "error": "Recovered after an interrupted worker run.",
