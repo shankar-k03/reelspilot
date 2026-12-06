@@ -32,8 +32,8 @@ This is the multi-user SaaS web interface and API foundation for ReelsPilot. It 
 - `PUBLIC_APP_URL` (for example `http://127.0.0.1:5500`)
 - `API_PUBLIC_URL` (for example `http://127.0.0.1:8000`)
 - `OAUTH_ENCRYPTION_KEY` (Fernet key; generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
-- `META_APP_ID`, `META_APP_SECRET`
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+- `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`
+- `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
 - `NVIDIA_API_KEY`, `CLOUDFLARE_AI_URL` for generation workers
 
 Set the following OAuth callback URLs in the Meta and Google developer consoles:
