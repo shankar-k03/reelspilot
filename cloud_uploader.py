@@ -22,7 +22,7 @@ def get_supabase():
 def get_video_url(filename, storage_path=None):
     path = storage_path or filename
     parts = path.split("/") if isinstance(path, str) else []
-    if not parts or any(part in ("", ".", "..") for part in parts) or "\\\\" in path:
+    if not parts or any(part in ("", ".", "..") for part in parts) or chr(92) in path:
         raise ValueError("Invalid video storage path.")
     tenant_id = os.getenv("REELSPILOT_USER_ID", "").strip()
     if tenant_id and (len(parts) != 2 or parts[0] != tenant_id):
