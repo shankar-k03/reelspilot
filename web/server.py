@@ -185,6 +185,17 @@ def dashboard(request: Request):
 def create_generation(payload: GenerateRequest, request: Request):
     user = current_user(request)
     db = db_client()
+    active_jobs = db.table("reelspilot_jobs").select("id").eq(
+        "user_id", user["id"]
+    ).eq("job_type", "generate").in_("status", ["queued", "running"]).limit(3).execute().data or []
+    if len(active_jobs) >= 2:
+        raise HTTPException(429, "You already have two videos in production. Wait for one to finish before adding another.")
+    day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    todays = db.table("reelspilot_content").select("id").eq(
+        "user_id", user["id"]
+    ).gte("created_at", day_start).limit(5).execute().data or []
+    if len(todays) >= 4:
+        raise HTTPException(429, "Your workspace has reached the four-video daily generation limit.")
     content_result = db.table("reelspilot_content").insert({
         "user_id": user["id"],
         "title": payload.prompt[:100],
