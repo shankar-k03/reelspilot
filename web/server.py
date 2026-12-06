@@ -20,8 +20,8 @@ API_VERSION = os.getenv("INSTAGRAM_API_VERSION", "v27.0")
 META_GRAPH = f"https://graph.facebook.com/{API_VERSION}"
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "").strip()
-PUBLIC_APP_URL = os.getenv("PUBLIC_APP_URL", "http://127.0.0.1:5500").rstrip("/")
-API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")
+PUBLIC_APP_URL = os.getenv("PUBLIC_APP_URL", "https://reelspi.netlify.app").rstrip("/")
+API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "https://reelspilot-studio-api.onrender.com").rstrip("/")
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("CORS_ORIGINS", PUBLIC_APP_URL).split(",") if x.strip()]
 
 app = FastAPI(title="ReelsPilot Studio API", version="1.0.0")
