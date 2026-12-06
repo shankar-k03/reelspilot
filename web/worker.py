@@ -90,7 +90,7 @@ def process_generation_jobs(db):
             ).eq("user_id", user_id).maybe_single().execute().data or {}
             creator_brief = str(payload.get("prompt") or "").strip()
             if profile.get("niche"):
-                creator_brief += "\\nCreator's channel niche: " + profile["niche"]
+                creator_brief += "\nCreator's channel niche: " + profile["niche"]
             generate_daily_reel(user_id=user_id, content_job={
                 **payload,
                 "prompt": creator_brief,
