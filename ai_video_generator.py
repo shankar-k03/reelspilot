@@ -101,7 +101,11 @@ def generate_daily_reel(user_id=None, content_job=None):
             user_brief=content_job.get("prompt"),
             category=content_job.get("category")
         )
-        script = generate_video_script(topic)
+        script = generate_video_script(
+            topic,
+            style=content_job.get("style", "cinematic"),
+            language=content_job.get("language", "English")
+        )
         youtube_title, youtube_description, youtube_tags = build_youtube_metadata(script, topic)
         if user_id and content_job.get("content_id"):
             db.table("reelspilot_content").update({
