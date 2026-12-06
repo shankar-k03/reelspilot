@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from supabase import create_client
+
+logger = logging.getLogger("reelspilot.oauth")
 
 API_VERSION = os.getenv("INSTAGRAM_API_VERSION", "v27.0")
 META_GRAPH = f"https://graph.facebook.com/{API_VERSION}"
@@ -406,8 +409,9 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
                         {"page_id": linked.get("id"), "page_name": linked.get("name")})
         db.table("reelspilot_queue").update({"status": "pending"}).eq("user_id", owner["user_id"]).eq("status", "not_connected").execute()
         return safe_redirect("connected", "Instagram")
-    except Exception:
-        return safe_redirect("connection_error", "Instagram connection could not be completed. Check account type, Meta app permissions and callback configuration.")
+    except Exception as exc:
+        logger.exception("Instagram OAuth callback failed (%s)", type(exc).__name__)
+        return safe_redirect("connection_error", "Instagram connection failed on the server. Open Render Logs for the Instagram OAuth callback error.")
 
 
 @app.get("/api/oauth/youtube/callback")
@@ -444,8 +448,9 @@ def youtube_callback(code: str = "", state: str = "", error: str = ""):
                         {"channel_id": channel["id"]})
         db.table("reelspilot_queue").update({"youtube_status": "pending"}).eq("user_id", owner["user_id"]).eq("youtube_status", "not_connected").execute()
         return safe_redirect("connected", "YouTube")
-    except Exception:
-        return safe_redirect("connection_error", "YouTube connection could not be completed. Check OAuth consent, channel access and callback configuration.")
+    except Exception as exc:
+        logger.exception("YouTube OAuth callback failed (%s)", type(exc).__name__)
+        return safe_redirect("connection_error", "YouTube connection failed on the server. Open Render Logs for the YouTube OAuth callback error.")
 
 
 @app.delete("/api/connections/{provider}")
