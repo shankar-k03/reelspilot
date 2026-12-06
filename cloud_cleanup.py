@@ -23,8 +23,14 @@ def delete_published_video(filename, reel):
         logger.info("Video already deleted: %s", filename)
         return True
 
-    if not filename or "/" in filename or "\\" in filename:
-        raise ValueError("Invalid storage filename.")
+    parts = filename.split("/") if isinstance(filename, str) else []
+    if not parts or any(part in ("", ".", "..") for part in parts) or "\\\\" in filename:
+        raise ValueError("Invalid storage path.")
+    tenant_id = __import__("os").getenv("REELSPILOT_USER_ID", "").strip()
+    if tenant_id and (len(parts) != 2 or parts[0] != tenant_id):
+        raise ValueError("Cleanup blocked: video path belongs to another workspace.")
+    if not tenant_id and len(parts) != 1:
+        raise ValueError("Legacy cleanup cannot access tenant video paths.")
 
     db = get_database()
     logger.info("Deleting video after both platform uploads: %s", filename)
