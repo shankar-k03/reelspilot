@@ -64,10 +64,15 @@ def configure_tenant(user_id, connections):
 def process_generation_jobs(db):
     stale_before = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     db.table("reelspilot_jobs").update({
+        "status": "failed",
+        "error": "Stopped after three interrupted attempts.",
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }).eq("job_type", "generate").eq("status", "running").lt("updated_at", stale_before).gte("attempts", 3).execute()
+    db.table("reelspilot_jobs").update({
         "status": "queued",
         "error": "Recovered after an interrupted worker run.",
         "updated_at": datetime.now(timezone.utc).isoformat()
-    }).eq("job_type", "generate").eq("status", "running").lt("updated_at", stale_before).execute()
+    }).eq("job_type", "generate").eq("status", "running").lt("updated_at", stale_before).lt("attempts", 3).execute()
     jobs = db.table("reelspilot_jobs").select(
         "id,user_id,content_id,payload,attempts"
     ).eq("job_type", "generate").eq("status", "queued").lte(
