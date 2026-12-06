@@ -69,7 +69,8 @@ def generate_daily_reel(user_id=None, content_job=None):
     slot = get_time_slot()
     user_id = (user_id or os.getenv("REELSPILOT_USER_ID", "")).strip() or None
     content_job = content_job or {}
-    suffix = f"_{user_id[:8]}" if user_id else ""
+    content_suffix = str(content_job.get("content_id") or "")[:8]
+    suffix = f"_{content_suffix or user_id[:8]}" if user_id else ""
     reel_id = f"reel_{now.strftime('%Y%m%d')}_{slot}{suffix}"
     filename = f"{reel_id}.mp4"
     storage_path = f"{user_id}/{filename}" if user_id else filename
@@ -153,15 +154,21 @@ def generate_daily_reel(user_id=None, content_job=None):
             "youtube_title": youtube_title,
             "youtube_description": youtube_description,
             "youtube_tags": youtube_tags,
-            "youtube_status": "awaiting_approval" if user_id else "pending",
+            "youtube_status": "review" if user_id else "pending",
             "youtube_attempts": 0,
             "scheduled_date": today,
-            "status": "awaiting_approval" if user_id else "pending",
+            "status": "review" if user_id else "pending",
             "attempts": 0,
             "storage_path": storage_path,
             "public_url": "",
             "deleted_from_storage": False
         }).execute()
+        if user_id and content_job.get("content_id"):
+            db.table("reelspilot_content").update({
+                "status": "review",
+                "video_path": storage_path,
+                "updated_at": datetime.now(IST).isoformat()
+            }).eq("id", content_job["content_id"]).eq("user_id", user_id).execute()
 
         logger.info(
             "%s Reel successfully generated and queued: %s",
