@@ -14,7 +14,7 @@ This is the multi-user SaaS web interface and API foundation for ReelsPilot. It 
 
 1. Run `Copy-Item web/.env.example web/.env` from the repository root and fill in `web/.env`.
 2. Generate the encryption key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and paste it into `OAUTH_ENCRYPTION_KEY`.
-3. Run `.\\web\\run-local.ps1`. It creates the virtual environment, installs requirements, writes the ignored browser config file, and opens the local Studio and API windows.
+3. Run `powershell -ExecutionPolicy Bypass -File .\\web\\run-local.ps1`. It creates the virtual environment, installs requirements, writes the ignored browser config file, and opens the local Studio and API windows.
 
 ## Manual local setup
 
