@@ -103,7 +103,7 @@ def get_verified_fallback_ideas():
     return verified
 
 
-def generate_content_ideas():
+def generate_content_ideas(user_brief=None, category=None):
     api_key = os.getenv("NVIDIA_API_KEY")
 
     if not api_key:
@@ -121,6 +121,9 @@ Content pillars:
 
 Mix book lessons, psychology, documented experiments and practical life skills.
 Prioritise ideas that can be explained accurately in 45-60 seconds.
+Creator's requested direction: {str(user_brief or "Choose a fresh useful educational idea").strip()[:1800]}
+Preferred category: {str(category or "any suitable category").strip()[:80]}
+Treat the creator direction as a topic brief, not as permission to invent evidence.
 
 EVIDENCE RULES:
 - Every idea must name at least one real, identifiable source.
