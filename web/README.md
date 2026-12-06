@@ -10,12 +10,18 @@ This is the multi-user SaaS web interface and API foundation for ReelsPilot. It 
 - Database: `supabase/saas_schema.sql` creates user-owned content/jobs/profile data, server-only OAuth connections, and user ownership on the existing publishing queue.
 - Media: private `reels-queue` bucket with user-id-prefixed paths.
 
-## Local setup
+## Local setup (Windows PowerShell)
+
+1. Run `Copy-Item web/.env.example web/.env` from the repository root and fill in `web/.env`.
+2. Generate the encryption key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and paste it into `OAUTH_ENCRYPTION_KEY`.
+3. Run `.\\web\\run-local.ps1`. It creates the virtual environment, installs requirements, writes the ignored browser config file, and opens the local Studio and API windows.
+
+## Manual local setup
 
 1. Apply `supabase/saas_schema.sql` in a **dedicated ReelsPilot Supabase project**. Do not run it in the ImportProfit AGENT project.
-2. Copy `config.example.js` to `config.js` and set the Supabase project URL, publishable key, and API URL.
-3. Create a Python virtual environment and install the repository requirements plus FastAPI dependencies (see root `requirements.txt`).
-4. Configure the API environment variables listed below.
+2. Copy `web/config.example.js` to `web/config.js` and set the Supabase project URL, publishable key, and API URL.
+3. Create a Python virtual environment and install the repository requirements.
+4. Set the server environment variables in the API process.
 5. Start the API from the repository root: `uvicorn web.server:app --host 127.0.0.1 --port 8000`.
 6. Serve the web folder with a local static server, e.g. `python -m http.server 5500 --directory web`, then open `http://127.0.0.1:5500`.
 
