@@ -1,5 +1,5 @@
 window.REELSPILOT_CONFIG = {
-  supabaseUrl: "https://tbgllywlwouxugojkkjw.supabase.co",
-  supabaseAnonKey: "sb_publishable_GFVGX5U7ASgcNME97Vkb5g_n-5yHbtl",
+  supabaseUrl: "https://rnomnmowokuhbungjcai.supabase.co",
+  supabaseAnonKey: "sb_publishable_8JiKjySXpqbHgV6ctsEixw_cRygcFhk",
   apiBaseUrl: "https://reelspilot-studio-api.onrender.com"
 };
