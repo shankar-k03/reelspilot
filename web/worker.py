@@ -54,10 +54,10 @@ def configure_tenant(user_id, connections):
     os.environ["INSTAGRAM_ACCESS_TOKEN"] = decrypt(instagram.get("access_token_ciphertext")) if instagram else ""
     os.environ["INSTAGRAM_USER_ID"] = instagram.get("external_account_id", "") if instagram else ""
     os.environ["YOUTUBE_REFRESH_TOKEN"] = decrypt(youtube.get("refresh_token_ciphertext")) if youtube else ""
-    os.environ["YOUTUBE_CLIENT_ID"] = os.getenv("GOOGLE_CLIENT_ID", "")
-    os.environ["YOUTUBE_CLIENT_SECRET"] = os.getenv("GOOGLE_CLIENT_SECRET", "")
-    os.environ["INSTAGRAM_APP_ID"] = os.getenv("META_APP_ID", "")
-    os.environ["INSTAGRAM_APP_SECRET"] = os.getenv("META_APP_SECRET", "")
+    os.environ["YOUTUBE_CLIENT_ID"] = os.getenv("YOUTUBE_CLIENT_ID", "")
+    os.environ["YOUTUBE_CLIENT_SECRET"] = os.getenv("YOUTUBE_CLIENT_SECRET", "")
+    os.environ["INSTAGRAM_APP_ID"] = os.getenv("INSTAGRAM_APP_ID", "")
+    os.environ["INSTAGRAM_APP_SECRET"] = os.getenv("INSTAGRAM_APP_SECRET", "")
     return bool(instagram and os.environ["INSTAGRAM_ACCESS_TOKEN"]), bool(youtube and os.environ["YOUTUBE_REFRESH_TOKEN"])
 
 
