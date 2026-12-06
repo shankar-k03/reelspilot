@@ -5,7 +5,7 @@ import hashlib
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 import requests
@@ -85,6 +85,9 @@ def safe_redirect(flag: str, value: str) -> RedirectResponse:
 
 
 def oauth_state(db, user_id: str, provider: str) -> str:
+    db.table("reelspilot_oauth_states").delete().lt(
+        "expires_at", datetime.now(timezone.utc).isoformat()
+    ).execute()
     state = secrets.token_urlsafe(32)
     db.table("reelspilot_oauth_states").insert({
         "state_hash": hashlib.sha256(state.encode()).hexdigest(),
@@ -99,14 +102,16 @@ def consume_oauth_state(db, state: str, provider: str) -> dict[str, Any]:
     if not state or len(state) > 256:
         raise HTTPException(400, "OAuth state is invalid.")
     digest = hashlib.sha256(state.encode()).hexdigest()
-    result = db.table("reelspilot_oauth_states").delete().eq(
+    result = db.table("reelspilot_oauth_states").select("*").eq(
         "state_hash", digest
-    ).eq("provider", provider).gt(
-        "expires_at", datetime.now(timezone.utc).isoformat()
-    ).select("*").maybe_single().execute()
+    ).eq("provider", provider).maybe_single().execute()
     row = result.data
     if not row:
         raise HTTPException(400, "OAuth request expired or was already used. Please reconnect.")
+    db.table("reelspilot_oauth_states").delete().eq("state_hash", digest).execute()
+    expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+    if expiry < datetime.now(timezone.utc):
+        raise HTTPException(400, "OAuth request expired. Please reconnect.")
     return row
 
 
@@ -130,16 +135,16 @@ def save_connection(db, user_id: str, provider: str, account_id: str, account_na
 
 class GenerateRequest(BaseModel):
     prompt: str = Field(min_length=8, max_length=2000)
-    category: str = Field(default="psychology", max_length=50)
-    style: str = Field(default="cinematic", max_length=50)
-    language: str = Field(default="English", max_length=30)
+    category: Literal["psychology", "book_summary", "experiment", "life_skill", "science"] = "psychology"
+    style: Literal["cinematic", "documentary", "minimal"] = "cinematic"
+    language: Literal["English"] = "English"
 
 
 class ProfileUpdate(BaseModel):
     workspace_name: str = Field(default="My creator studio", max_length=100)
     niche: str = Field(default="", max_length=300)
-    language: str = Field(default="English", max_length=30)
-    tone: str = Field(default="cinematic", max_length=40)
+    language: Literal["English"] = "English"
+    tone: Literal["cinematic", "documentary", "energetic"] = "cinematic"
 
 
 @app.get("/api/health")
