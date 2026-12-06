@@ -112,7 +112,7 @@ create index if not exists reelspilot_queue_due_idx on public.reelspilot_queue(u
 
 create table if not exists public.reelspilot_analytics (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
   reel_id text not null,
   collected_at timestamptz not null default now(),
   instagram_views bigint,
@@ -128,6 +128,8 @@ create table if not exists public.reelspilot_analytics (
   collection_error text,
   unique(user_id,reel_id)
 );
+alter table public.reelspilot_analytics add column if not exists user_id uuid references auth.users(id) on delete cascade;
+create unique index if not exists reelspilot_analytics_user_reel_uidx on public.reelspilot_analytics(user_id,reel_id);
 
 -- User-owned metadata/content is available only to its owner.
 alter table public.reelspilot_profiles enable row level security;
