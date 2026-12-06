@@ -1,0 +1,140 @@
+"""Scheduled multi-tenant worker for ReelsPilot Studio.
+
+Runs from GitHub Actions. It claims creator jobs, generates review-ready videos,
+then publishes only queue rows explicitly approved by their owner.
+"""
+import logging
+import os
+from datetime import datetime, timezone
+
+from cryptography.fernet import Fernet
+from supabase import create_client
+
+from ai_video_generator import generate_daily_reel
+from database import get_all_reels
+from scripts.queue_manager import (
+    cleanup_old_published_videos,
+    find_due_reel,
+    process_reel,
+)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+log = logging.getLogger("reelspilot.saas_worker")
+
+
+def database():
+    url = os.getenv("SUPABASE_URL", "").strip()
+    key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SECRET_KEY are required.")
+    return create_client(url, key)
+
+
+def decrypt(value):
+    if not value:
+        return None
+    key = os.getenv("OAUTH_ENCRYPTION_KEY", "").strip()
+    if not key:
+        raise RuntimeError("OAUTH_ENCRYPTION_KEY is required to read connected channels.")
+    return Fernet(key.encode()).decrypt(value.encode()).decode()
+
+
+def load_user_connections(db, user_id):
+    rows = db.table("reelspilot_connections").select(
+        "provider,external_account_id,account_name,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,metadata"
+    ).eq("user_id", user_id).execute().data or []
+    return {row["provider"]: row for row in rows}
+
+
+def configure_tenant(user_id, connections):
+    os.environ["REELSPILOT_USER_ID"] = user_id
+    instagram = connections.get("instagram")
+    youtube = connections.get("youtube")
+    os.environ["INSTAGRAM_ACCESS_TOKEN"] = decrypt(instagram.get("access_token_ciphertext")) if instagram else ""
+    os.environ["INSTAGRAM_USER_ID"] = instagram.get("external_account_id", "") if instagram else ""
+    os.environ["YOUTUBE_REFRESH_TOKEN"] = decrypt(youtube.get("refresh_token_ciphertext")) if youtube else ""
+    os.environ["YOUTUBE_CLIENT_ID"] = os.getenv("GOOGLE_CLIENT_ID", "")
+    os.environ["YOUTUBE_CLIENT_SECRET"] = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    os.environ["INSTAGRAM_APP_ID"] = os.getenv("META_APP_ID", "")
+    os.environ["INSTAGRAM_APP_SECRET"] = os.getenv("META_APP_SECRET", "")
+    return bool(instagram and os.environ["INSTAGRAM_ACCESS_TOKEN"]), bool(youtube and os.environ["YOUTUBE_REFRESH_TOKEN"])
+
+
+def process_generation_jobs(db):
+    jobs = db.table("reelspilot_jobs").select(
+        "id,user_id,content_id,payload"
+    ).eq("job_type", "generate").eq("status", "queued").lte(
+        "run_after", datetime.now(timezone.utc).isoformat()
+    ).order("created_at").limit(5).execute().data or []
+    for job in jobs:
+        job_id = job["id"]
+        user_id = job["user_id"]
+        payload = job.get("payload") or {}
+        content_id = job.get("content_id")
+        log.info("Starting generation job %s for workspace %s", job_id, user_id[:8])
+        db.table("reelspilot_jobs").update({
+            "status": "running", "attempts": 1,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }).eq("id", job_id).eq("status", "queued").execute()
+        try:
+            configure_tenant(user_id, {})
+            generate_daily_reel(user_id=user_id, content_job={**payload, "content_id": content_id})
+            db.table("reelspilot_content").update({
+                "status": "review",
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", content_id).eq("user_id", user_id).execute()
+            db.table("reelspilot_jobs").update({
+                "status": "succeeded", "error": None,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", job_id).execute()
+            log.info("Generation job %s completed and is awaiting creator approval.", job_id)
+        except Exception as exc:
+            log.exception("Generation job %s failed.", job_id)
+            db.table("reelspilot_content").update({
+                "status": "failed", "updated_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", content_id).eq("user_id", user_id).execute()
+            db.table("reelspilot_jobs").update({
+                "status": "failed", "error": str(exc)[:1500],
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", job_id).execute()
+
+
+def process_approved_queue(db):
+    rows = db.table("reelspilot_queue").select("user_id").not_.is_(
+        "user_id", "null"
+    ).execute().data or []
+    tenant_ids = sorted({row["user_id"] for row in rows if row.get("user_id")})
+    for user_id in tenant_ids:
+        connections = load_user_connections(db, user_id)
+        has_instagram, has_youtube = configure_tenant(user_id, connections)
+        if not has_instagram:
+            db.table("reelspilot_queue").update({
+                "status": "not_connected",
+                "error": "Connect an Instagram Professional account to publish this platform."
+            }).eq("user_id", user_id).eq("status", "pending").execute()
+        if not has_youtube:
+            db.table("reelspilot_queue").update({
+                "youtube_status": "not_connected",
+                "youtube_error": "Connect a YouTube channel to publish this platform."
+            }).eq("user_id", user_id).eq("youtube_status", "pending").execute()
+
+        reels = get_all_reels()
+        cleanup_old_published_videos(reels)
+        # Process all due approved items for this user in one scheduled run.
+        for _ in range(20):
+            reels = get_all_reels()
+            reel = find_due_reel(reels)
+            if reel is None:
+                break
+            process_reel(reel)
+
+
+def main():
+    db = database()
+    process_generation_jobs(db)
+    process_approved_queue(db)
+    log.info("ReelsPilot multi-tenant worker finished.")
+
+
+if __name__ == "__main__":
+    main()
