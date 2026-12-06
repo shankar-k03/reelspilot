@@ -173,7 +173,7 @@ def dashboard(request: Request):
     user = current_user(request)
     db = db_client()
     reels = db.table("reelspilot_queue").select(
-        "id,user_id,video_filename,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,created_at"
+        "id,user_id,content_id,video_filename,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,created_at"
     ).eq("user_id", user["id"]).order("created_at", desc=True).limit(100).execute().data or []
     content = db.table("reelspilot_content").select(
         "id,title,prompt,category,status,created_at,scheduled_at,video_path,source_data,script"
