@@ -22,7 +22,7 @@ Get-Content $envFile | ForEach-Object {
 }
 
 $required = @("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "OAUTH_ENCRYPTION_KEY")
-$missing = @($required | Where-Object { -not [Environment]::GetEnvironmentVariable($_, "Process") -or [Environment]::GetEnvironmentVariable($_, "Process").StartsWith("YOUR_") -or [Environment]::GetEnvironmentVariable($_, "Process").StartsWith("GENERATE_") })
+$missing = @($required | Where-Object { -not [Environment]::GetEnvironmentVariable($_, "Process") -or [Environment]::GetEnvironmentVariable($_, "Process").Contains("YOUR_") -or [Environment]::GetEnvironmentVariable($_, "Process").StartsWith("GENERATE_") })
 if ($missing.Count -gt 0) {
     Write-Host ("Missing required settings in web/.env: " + ($missing -join ", ")) -ForegroundColor Red
     exit 1
