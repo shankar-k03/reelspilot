@@ -12,6 +12,7 @@ from supabase import create_client
 
 from ai_video_generator import generate_daily_reel
 from database import get_all_reels
+from analytics_collector import collect_all
 from scripts.queue_manager import (
     cleanup_old_published_videos,
     find_due_reel,
@@ -127,6 +128,10 @@ def process_approved_queue(db):
             if reel is None:
                 break
             process_reel(reel)
+        try:
+            collect_all()
+        except Exception:
+            log.exception("Analytics collection failed for workspace %s.", user_id[:8])
 
 
 def main():
