@@ -173,7 +173,7 @@ def dashboard(request: Request):
     user = current_user(request)
     db = db_client()
     reels = db.table("reelspilot_queue").select(
-        "id,user_id,content_id,video_filename,storage_path,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,youtube_published_at,created_at"
+        "id,user_id,content_id,video_filename,storage_path,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,youtube_published_at,created_at,deleted_from_storage"
     ).eq("user_id", user["id"]).order("created_at", desc=True).limit(100).execute().data or []
     content = db.table("reelspilot_content").select(
         "id,title,prompt,category,status,created_at,scheduled_at,video_path,source_data,script"
@@ -238,6 +238,11 @@ def preview_content(content_id: str, request: Request):
     ).eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
     if not content or not content.get("video_path"):
         raise HTTPException(404, "No rendered video is available for this content.")
+    queue = db.table("reelspilot_queue").select(
+        "deleted_from_storage,permalink,youtube_url"
+    ).eq("content_id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
+    if queue and queue.get("deleted_from_storage"):
+        raise HTTPException(410, "The private video file was cleaned up after confirmed publishing. Use the published platform links in your video library.")
     path = content["video_path"]
     if not path.startswith(user["id"] + "/") or ".." in path.split("/"):
         raise HTTPException(403, "Video path is outside this workspace.")
