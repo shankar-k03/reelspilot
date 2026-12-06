@@ -173,7 +173,7 @@ def dashboard(request: Request):
     user = current_user(request)
     db = db_client()
     reels = db.table("reelspilot_queue").select(
-        "id,user_id,content_id,video_filename,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,created_at"
+        "id,user_id,content_id,video_filename,storage_path,caption,scheduled_date,status,attempts,error,instagram_media_id,published_at,permalink,youtube_status,youtube_video_id,youtube_url,youtube_error,created_at"
     ).eq("user_id", user["id"]).order("created_at", desc=True).limit(100).execute().data or []
     content = db.table("reelspilot_content").select(
         "id,title,prompt,category,status,created_at,scheduled_at,video_path,source_data,script"
@@ -209,10 +209,34 @@ def create_generation(payload: GenerateRequest, request: Request):
 def get_analytics(request: Request):
     user = current_user(request)
     db = db_client()
-    rows = db.table("reelspilot_analytics").select("*").eq(
-        "user_id", user["id"]
-    ).order("collected_at", desc=True).limit(100).execute().data or []
+    try:
+        rows = db.table("reelspilot_analytics").select("*").eq(
+            "user_id", user["id"]
+        ).order("collected_at", desc=True).limit(100).execute().data or []
+    except Exception:
+        rows = []
     return {"analytics": rows}
+
+
+@app.get("/api/content/{content_id}/preview")
+def preview_content(content_id: str, request: Request):
+    user = current_user(request)
+    db = db_client()
+    content = db.table("reelspilot_content").select(
+        "video_path"
+    ).eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
+    if not content or not content.get("video_path"):
+        raise HTTPException(404, "No rendered video is available for this content.")
+    path = content["video_path"]
+    if not path.startswith(user["id"] + "/") or ".." in path.split("/"):
+        raise HTTPException(403, "Video path is outside this workspace.")
+    signed = db.storage.from_("reels-queue").create_signed_url(path, 600)
+    url = signed.get("signedURL") or signed.get("signedUrl")
+    if not url:
+        raise HTTPException(502, "Could not prepare a secure preview link.")
+    if url.startswith("/"):
+        url = SUPABASE_URL.rstrip("/") + url
+    return {"url": url, "expires_in": 600}
 
 
 @app.post("/api/content/{content_id}/approve")
@@ -368,5 +392,19 @@ def disconnect(provider: str, request: Request):
     if provider not in {"instagram", "youtube"}:
         raise HTTPException(404, "Unsupported social platform.")
     db = db_client()
+    rows = db.table("reelspilot_connections").select(
+        "access_token_ciphertext,refresh_token_ciphertext"
+    ).eq("user_id", user["id"]).eq("provider", provider).execute().data or []
+    # Best-effort provider revocation. Removing the encrypted local credential
+    # remains authoritative even if the provider revoke endpoint is unavailable.
+    for row in rows:
+        try:
+            token = decrypt_token(row.get("refresh_token_ciphertext")) or decrypt_token(row.get("access_token_ciphertext"))
+            if provider == "youtube" and token:
+                requests.post("https://oauth2.googleapis.com/revoke", params={"token": token}, timeout=10)
+            elif provider == "instagram" and token:
+                requests.delete(f"{META_GRAPH}/me/permissions", params={"access_token": token}, timeout=10)
+        except Exception:
+            pass
     db.table("reelspilot_connections").delete().eq("user_id", user["id"]).eq("provider", provider).execute()
     return {"status": "disconnected", "provider": provider}
