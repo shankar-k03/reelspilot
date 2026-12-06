@@ -276,6 +276,35 @@ def approve_content(content_id: str, request: Request):
     return {"status": "approved", "message": "Approved. The publishing worker will publish to your connected channels."}
 
 
+@app.post("/api/content/{content_id}/retry")
+def retry_content(content_id: str, request: Request):
+    user = current_user(request)
+    db = db_client()
+    content = db.table("reelspilot_content").select(
+        "id,status,video_path"
+    ).eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
+    if not content:
+        raise HTTPException(404, "This content item was not found in your workspace.")
+    if content["status"] != "failed" or content.get("video_path"):
+        raise HTTPException(409, "Only failed generations without a rendered video can be retried.")
+    job = db.table("reelspilot_jobs").select("id").eq(
+        "content_id", content_id
+    ).eq("user_id", user["id"]).eq("job_type", "generate").order(
+        "created_at", desc=True
+    ).limit(1).execute().data
+    if not job:
+        raise HTTPException(404, "The original generation job was not found.")
+    db.table("reelspilot_jobs").update({
+        "status": "queued", "attempts": 0, "error": None,
+        "run_after": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }).eq("id", job[0]["id"]).eq("user_id", user["id"]).execute()
+    db.table("reelspilot_content").update({
+        "status": "queued", "updated_at": datetime.now(timezone.utc).isoformat()
+    }).eq("id", content_id).eq("user_id", user["id"]).execute()
+    return {"status": "queued", "message": "Generation has been queued again."}
+
+
 @app.get("/api/connections")
 def list_connections(request: Request):
     user = current_user(request)
