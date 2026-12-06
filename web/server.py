@@ -307,7 +307,7 @@ def retry_content(content_id: str, request: Request):
     if int(job[0].get("attempts") or 0) >= 3:
         raise HTTPException(429, "This video has reached its three generation attempts.")
     db.table("reelspilot_jobs").update({
-        "status": "queued", "attempts": int(job[0].get("attempts") or 0) + 1, "error": None,
+        "status": "queued", "attempts": int(job[0].get("attempts") or 0), "error": None,
         "run_after": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat()
     }).eq("id", job[0]["id"]).eq("user_id", user["id"]).execute()
