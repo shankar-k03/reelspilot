@@ -10,6 +10,15 @@ New users: **[Read the step-by-step setup guide](docs/SETUP_GUIDE.md)**.
 
 The guide explains how to fork the project, configure your own Meta/Instagram account, Supabase database and storage, NVIDIA key, image-generation endpoint, GitHub Actions secrets, and daily schedule.
 
+## ReelsPilot Studio (multi-user web app)
+
+A separate multi-user creator workspace is being built in `web/`. It adds Supabase Auth, per-user Instagram and YouTube OAuth connections, encrypted provider credentials, private video previews, owner approval before publishing, analytics, and a scheduled tenant worker.
+
+- [Studio setup and architecture](web/README.md)
+- [Multi-tenant Supabase schema](supabase/saas_schema.sql)
+
+The Studio migration must be applied to a dedicated ReelsPilot Supabase project. Do not apply it to the ImportProfit `AGENT` project. Deployment is intentionally separate.
+
 ## Important: use your own accounts
 
 1. Fork this repository into your own GitHub account.
