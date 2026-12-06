@@ -119,6 +119,11 @@ def save_connection(db, user_id: str, provider: str, account_id: str, account_na
                     access_token: str, refresh_token: str | None, expires_in: int | None,
                     scopes: list[str], metadata: dict[str, Any]):
     expiry = datetime.now(timezone.utc) + timedelta(seconds=expires_in) if expires_in else None
+    # One active destination per provider in each workspace. Reconnecting a
+    # different channel replaces the previous encrypted credential.
+    db.table("reelspilot_connections").delete().eq(
+        "user_id", user_id
+    ).eq("provider", provider).neq("external_account_id", account_id).execute()
     db.table("reelspilot_connections").upsert({
         "user_id": user_id,
         "provider": provider,
