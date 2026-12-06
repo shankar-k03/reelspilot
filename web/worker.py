@@ -146,6 +146,16 @@ def process_approved_queue(db):
             if reel is None:
                 break
             process_reel(reel)
+            latest = db.table("reelspilot_queue").select(
+                "status,youtube_status,content_id"
+            ).eq("id", reel["id"]).eq("user_id", user_id).maybe_single().execute().data
+            if latest and latest.get("content_id") and (
+                latest.get("status") == "published" or latest.get("youtube_status") == "published"
+            ):
+                db.table("reelspilot_content").update({
+                    "status": "published",
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", latest["content_id"]).eq("user_id", user_id).execute()
         try:
             collect_all()
         except Exception:
