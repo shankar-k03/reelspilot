@@ -82,6 +82,22 @@ def current_user(request: Request) -> dict[str, Any]:
         raise HTTPException(401, "Your session is invalid or expired. Please sign in again.") from exc
 
 
+def check_meta_response(response: requests.Response, step: str) -> dict[str, Any]:
+    """Raise a safe Meta diagnostic without logging tokens or URLs."""
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    if not response.ok:
+        err = payload.get("error", {}) if isinstance(payload, dict) else {}
+        message = str(err.get("message") or "Meta returned an unreadable error")[:400]
+        code = err.get("code")
+        subcode = err.get("error_subcode")
+        error_type = str(err.get("type") or "MetaAPIError")[:80]
+        raise RuntimeError(f"Meta {step} failed: HTTP {response.status_code}; type={error_type}; code={code}; subcode={subcode}; message={message}")
+    return payload if isinstance(payload, dict) else {}
+
+
 def safe_redirect(flag: str, value: str) -> RedirectResponse:
     from urllib.parse import quote
     return RedirectResponse(f"{PUBLIC_APP_URL}/?{flag}={quote(value, safe='')}", status_code=302)
@@ -391,23 +407,26 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         token_response = requests.get(f"{META_GRAPH}/oauth/access_token", params={
             "client_id": app_id, "client_secret": app_secret, "redirect_uri": redirect_uri, "code": code,
         }, timeout=30)
-        token_response.raise_for_status()
-        short_token = token_response.json()["access_token"]
+        token_payload = check_meta_response(token_response, "authorization-code exchange")
+        short_token = token_payload.get("access_token")
+        if not short_token:
+            raise RuntimeError("Meta authorization-code exchange returned no access token.")
         long_response = requests.get(f"{META_GRAPH}/oauth/access_token", params={
             "grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret,
             "fb_exchange_token": short_token,
         }, timeout=30)
-        long_response.raise_for_status()
-        token_data = long_response.json()
-        token = token_data["access_token"]
+        token_data = check_meta_response(long_response, "long-lived token exchange")
+        token = token_data.get("access_token")
+        if not token:
+            raise RuntimeError("Meta long-lived token exchange returned no access token.")
         # Fetch Pages first, then query each Page for its linked Instagram
         # professional account. Some Graph API responses omit the nested
         # instagram_business_account field from /me/accounts.
         pages_response = requests.get(f"{META_GRAPH}/me/accounts", params={
             "fields": "id,name,access_token", "access_token": token,
         }, timeout=30)
-        pages_response.raise_for_status()
-        pages = pages_response.json().get("data", [])
+        pages_payload = check_meta_response(pages_response, "Facebook Page lookup")
+        pages = pages_payload.get("data", [])
         if not pages:
             raise RuntimeError("Meta returned no Facebook Pages for the authorised account. Check Page access and the pages_show_list permission.")
         linked = None
@@ -418,8 +437,8 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
                 "fields": "instagram_business_account{id,username}",
                 "access_token": page_token,
             }, timeout=30)
-            instagram_response.raise_for_status()
-            instagram = instagram_response.json().get("instagram_business_account")
+            page_payload = check_meta_response(instagram_response, "Instagram account lookup for Page " + str(page.get("id", "unknown")))
+            instagram = page_payload.get("instagram_business_account")
             if instagram and instagram.get("id"):
                 linked = page
                 break
@@ -437,7 +456,7 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         # RuntimeError messages here are fixed, non-secret diagnostics authored
         # by this application. Never log provider responses, URLs, tokens or codes.
         if isinstance(exc, RuntimeError):
-            logger.error("Instagram OAuth callback failed; reason=%s", str(exc))
+            logger.error("Instagram OAuth callback failed; diagnostic=%s", str(exc)[:700])
         else:
             logger.error("Instagram OAuth callback failed; exception_type=%s", type(exc).__name__)
         return safe_redirect("connection_error", "Instagram connection failed on the server. Open Render Logs for the Instagram OAuth callback error.")
