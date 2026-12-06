@@ -38,6 +38,6 @@ The Meta app must be configured for the Instagram API with Facebook Login and ap
 
 ## Current boundaries
 
-The Studio UI includes auth, workspace navigation, dashboard data, content submission, profile settings and per-user channel connection flows. The API implements auth, encrypted OAuth connection storage, profile/dashboard endpoints and generation job creation. The queue worker and per-user publisher integration are the next implementation layer; do not enable multi-user automatic publishing until that worker has been tested against separate test accounts.
+The Studio UI includes authentication, workspace navigation, content creation, video review/approval, private previews, channel management and analytics. The API validates Supabase sessions, encrypts provider credentials at rest, stores user-specific OAuth connections, and exposes owner-scoped workspace operations. The scheduled multi-tenant worker processes generation jobs and publishes only videos approved by their owner. The legacy single-account workflow is restricted to queue rows with no user_id, so it cannot process SaaS customer rows. Run the validation workflow and test with two separate test accounts before enabling customer onboarding.
 
 Deployment is deliberately not part of this work.
