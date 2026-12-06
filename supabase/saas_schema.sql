@@ -78,6 +78,7 @@ create index if not exists reelspilot_jobs_due_idx on public.reelspilot_jobs(sta
 create table if not exists public.reelspilot_queue (
   id text primary key,
   user_id uuid references auth.users(id) on delete cascade,
+  content_id uuid references public.reelspilot_content(id) on delete set null,
   video_filename text not null,
   caption text not null default '',
   scheduled_date date not null,
@@ -103,6 +104,7 @@ create table if not exists public.reelspilot_queue (
   created_at timestamptz not null default now()
 );
 alter table public.reelspilot_queue add column if not exists user_id uuid references auth.users(id) on delete cascade;
+alter table public.reelspilot_queue add column if not exists content_id uuid references public.reelspilot_content(id) on delete set null;
 alter table public.reelspilot_queue add column if not exists storage_path text;
 alter table public.reelspilot_queue add column if not exists created_at timestamptz not null default now();
 create index if not exists reelspilot_queue_user_created_idx on public.reelspilot_queue(user_id,created_at desc);
