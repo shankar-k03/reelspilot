@@ -410,7 +410,7 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         db.table("reelspilot_queue").update({"status": "pending"}).eq("user_id", owner["user_id"]).eq("status", "not_connected").execute()
         return safe_redirect("connected", "Instagram")
     except Exception as exc:
-        logger.exception("Instagram OAuth callback failed (%s)", type(exc).__name__)
+        logger.error("Instagram OAuth callback failed; exception_type=%s", type(exc).__name__)
         return safe_redirect("connection_error", "Instagram connection failed on the server. Open Render Logs for the Instagram OAuth callback error.")
 
 
@@ -449,7 +449,7 @@ def youtube_callback(code: str = "", state: str = "", error: str = ""):
         db.table("reelspilot_queue").update({"youtube_status": "pending"}).eq("user_id", owner["user_id"]).eq("youtube_status", "not_connected").execute()
         return safe_redirect("connected", "YouTube")
     except Exception as exc:
-        logger.exception("YouTube OAuth callback failed (%s)", type(exc).__name__)
+        logger.error("YouTube OAuth callback failed; exception_type=%s", type(exc).__name__)
         return safe_redirect("connection_error", "YouTube connection failed on the server. Open Render Logs for the YouTube OAuth callback error.")
 
 
