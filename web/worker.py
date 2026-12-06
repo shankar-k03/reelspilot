@@ -69,7 +69,7 @@ def process_generation_jobs(db):
         "updated_at": datetime.now(timezone.utc).isoformat()
     }).eq("job_type", "generate").eq("status", "running").lt("updated_at", stale_before).execute()
     jobs = db.table("reelspilot_jobs").select(
-        "id,user_id,content_id,payload"
+        "id,user_id,content_id,payload,attempts"
     ).eq("job_type", "generate").eq("status", "queued").lte(
         "run_after", datetime.now(timezone.utc).isoformat()
     ).order("created_at").limit(2).execute().data or []
@@ -80,7 +80,7 @@ def process_generation_jobs(db):
         content_id = job.get("content_id")
         log.info("Starting generation job %s for workspace %s", job_id, user_id[:8])
         db.table("reelspilot_jobs").update({
-            "status": "running", "attempts": 1,
+            "status": "running", "attempts": int(job.get("attempts") or 0) + 1,
             "updated_at": datetime.now(timezone.utc).isoformat()
         }).eq("id", job_id).eq("status", "queued").execute()
         try:
