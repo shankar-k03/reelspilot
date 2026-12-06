@@ -102,6 +102,14 @@ def generate_daily_reel(user_id=None, content_job=None):
         )
         script = generate_video_script(topic)
         youtube_title, youtube_description, youtube_tags = build_youtube_metadata(script, topic)
+        if user_id and content_job.get("content_id"):
+            db.table("reelspilot_content").update({
+                "title": script.get("title") or topic["topic"],
+                "status": "rendering",
+                "source_data": topic,
+                "script": script,
+                "updated_at": datetime.now(IST).isoformat()
+            }).eq("id", content_job["content_id"]).eq("user_id", user_id).execute()
 
         logger.info("Creating Reel: %s", topic["topic"])
         video_path = Path(assemble_reel(script))
