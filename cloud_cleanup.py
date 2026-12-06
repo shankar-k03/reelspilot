@@ -1,4 +1,5 @@
 import logging
+import os
 from database import get_database
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def delete_published_video(filename, reel):
     parts = filename.split("/") if isinstance(filename, str) else []
     if not parts or any(part in ("", ".", "..") for part in parts) or chr(92) in filename:
         raise ValueError("Invalid storage path.")
-    tenant_id = __import__("os").getenv("REELSPILOT_USER_ID", "").strip()
+    tenant_id = os.getenv("REELSPILOT_USER_ID", "").strip()
     if tenant_id and (len(parts) != 2 or parts[0] != tenant_id):
         raise ValueError("Cleanup blocked: video path belongs to another workspace.")
     if not tenant_id and len(parts) != 1:
