@@ -294,7 +294,7 @@ def start_connection(provider: str, request: Request):
     db = db_client()
     state = oauth_state(db, user["id"], provider)
     if provider == "instagram":
-        client_id = os.getenv("META_APP_ID", "").strip()
+        client_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
         if not client_id:
             raise HTTPException(503, "Meta OAuth app credentials are not configured.")
         redirect_uri = f"{API_PUBLIC_URL}/api/oauth/instagram/callback"
@@ -305,7 +305,7 @@ def start_connection(provider: str, request: Request):
         }
         url = "https://www.facebook.com/" + API_VERSION + "/dialog/oauth?" + urlencode(params)
     else:
-        client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+        client_id = os.getenv("YOUTUBE_CLIENT_ID", "").strip()
         if not client_id:
             raise HTTPException(503, "Google OAuth client credentials are not configured.")
         redirect_uri = f"{API_PUBLIC_URL}/api/oauth/youtube/callback"
@@ -326,8 +326,8 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
     try:
         db = db_client()
         owner = consume_oauth_state(db, state, "instagram")
-        app_id = os.getenv("META_APP_ID", "").strip()
-        app_secret = os.getenv("META_APP_SECRET", "").strip()
+        app_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
+        app_secret = os.getenv("INSTAGRAM_APP_SECRET", "").strip()
         if not code or not app_id or not app_secret:
             raise RuntimeError("Meta OAuth configuration is incomplete.")
         redirect_uri = f"{API_PUBLIC_URL}/api/oauth/instagram/callback"
@@ -371,8 +371,8 @@ def youtube_callback(code: str = "", state: str = "", error: str = ""):
     try:
         db = db_client()
         owner = consume_oauth_state(db, state, "youtube")
-        client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-        client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+        client_id = os.getenv("YOUTUBE_CLIENT_ID", "").strip()
+        client_secret = os.getenv("YOUTUBE_CLIENT_SECRET", "").strip()
         if not code or not client_id or not client_secret:
             raise RuntimeError("Google OAuth configuration is incomplete.")
         redirect_uri = f"{API_PUBLIC_URL}/api/oauth/youtube/callback"
