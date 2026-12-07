@@ -92,3 +92,14 @@ body{background:var(--bg);color:var(--text);font-size:14px}
 .autopilot-platforms small{color:var(--muted,#667085);font-size:12px}
 .autopilot-actions{display:flex;gap:12px;flex-wrap:wrap}
 @media(max-width:700px){.autopilot-panel .form-two{grid-template-columns:1fr}.autopilot-heading{flex-direction:column}.autopilot-actions .btn{width:100%}}
+
+
+.autopilot-time-section{margin:10px 0 20px;padding:16px;border:1px solid var(--line,#e5e7eb);border-radius:14px;background:rgba(255,255,255,.48)}
+.autopilot-time-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.autopilot-time-heading>div{display:flex;flex-direction:column;gap:5px}
+.autopilot-time-heading small,.timezone-note{font-size:12px;color:var(--muted,#667085);font-weight:400}
+#autopilot-time-count{font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:rgba(105,87,220,.1);white-space:nowrap}
+.autopilot-time-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.autopilot-time-field{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:600}
+.autopilot-time-field input{width:100%;min-height:44px;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:8px 12px;background:var(--surface,#fff);color:inherit;font:inherit}
+.timezone-note{align-self:center;padding:12px 0}
