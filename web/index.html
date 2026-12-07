@@ -89,7 +89,7 @@
             <section class="panel schedule-panel">
               <div class="panel-heading"><div><h3>Schedule a video</h3><p class="muted">Choose a video and set its publishing date and time.</p></div><span class="secure-pill" id="schedule-approval-mode">Approval on</span></div>
               <form id="schedule-form" class="schedule-form">
-                <label>Video to publish<select id="schedule-content-select" required><option value="">Select a video ready to publish</option></select></label>
+                <label>Video to publish<select id="schedule-content-select" required><option value="">Choose a video</option></select><small class="muted">Videos still being created are shown but cannot be scheduled until rendering finishes.</small></label>
                 <label>Publishing date and time<input id="schedule-datetime" type="datetime-local" step="300" required></label>
                 <div class="schedule-presets"><span>Quick times</span><button type="button" data-schedule-time="09:00">Morning · 9:00</button><button type="button" data-schedule-time="13:00">Afternoon · 1:00</button><button type="button" data-schedule-time="18:00">Evening · 6:00</button><button type="button" id="schedule-next-slot">Next available</button></div>
                 <p class="schedule-hint" id="schedule-local-note">Times use your device timezone. You can change a scheduled time at any time before publishing.</p>
