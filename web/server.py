@@ -164,6 +164,14 @@ class GenerateRequest(BaseModel):
     language: Literal["English", "Hindi", "Tamil", "Telugu"] = "English"
 
 
+class AutopilotUpdate(BaseModel):
+    enabled: bool = False
+    topic: str = Field(default="", min_length=3, max_length=300)
+    category: Literal["psychology", "book_summary", "experiment", "life_skill", "science"] = "psychology"
+    frequency_hours: Literal[8, 12, 24, 48, 168] = 24
+    auto_publish: bool = False
+
+
 class ScheduleRequest(BaseModel):
     scheduled_at: datetime
 
@@ -212,6 +220,48 @@ def update_profile(payload: ProfileUpdate, request: Request):
     row = {"user_id": user["id"], **payload.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
     result = db.table("reelspilot_profiles").upsert(row).execute()
     return {"profile": (result.data or [row])[0]}
+
+
+@app.get("/api/autopilot")
+def get_autopilot(request: Request):
+    user = current_user(request)
+    db = db_client()
+    row = db.table("reelspilot_profiles").select(
+        "autopilot_enabled,autopilot_topic,autopilot_category,autopilot_frequency_hours,autopilot_auto_publish"
+    ).eq("user_id", user["id"]).maybe_single().execute().data or {}
+    return {"autopilot": {
+        "enabled": bool(row.get("autopilot_enabled", False)),
+        "topic": row.get("autopilot_topic", ""),
+        "category": row.get("autopilot_category", "psychology"),
+        "frequency_hours": int(row.get("autopilot_frequency_hours", 24)),
+        "auto_publish": bool(row.get("autopilot_auto_publish", False)),
+    }}
+
+
+@app.put("/api/autopilot")
+def update_autopilot(payload: AutopilotUpdate, request: Request):
+    user = current_user(request)
+    if payload.enabled and not payload.topic.strip():
+        raise HTTPException(400, "Choose a fixed niche or topic before enabling Autopilot.")
+    db = db_client()
+    row = {
+        "user_id": user["id"],
+        "autopilot_enabled": payload.enabled,
+        "autopilot_topic": payload.topic.strip(),
+        "autopilot_category": payload.category,
+        "autopilot_frequency_hours": payload.frequency_hours,
+        "autopilot_auto_publish": payload.auto_publish,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    saved = db.table("reelspilot_profiles").upsert(row).execute()
+    result = (saved.data or [row])[0]
+    return {"autopilot": {
+        "enabled": bool(result.get("autopilot_enabled", False)),
+        "topic": result.get("autopilot_topic", ""),
+        "category": result.get("autopilot_category", "psychology"),
+        "frequency_hours": int(result.get("autopilot_frequency_hours", 24)),
+        "auto_publish": bool(result.get("autopilot_auto_publish", False)),
+    }, "message": "Autopilot settings saved."}
 
 
 @app.get("/api/dashboard")
