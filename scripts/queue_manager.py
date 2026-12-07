@@ -64,6 +64,22 @@ def find_due_reel(reels):
         if not scheduled_date or scheduled_date > today:
             continue
 
+        # SaaS posts use the creator's exact scheduled timestamp (stored in UTC).
+        # Legacy queue rows without a timestamp retain their date-based behaviour.
+        scheduled_at = reel.get("scheduled_at")
+        if scheduled_at:
+            try:
+                scheduled_time = datetime.fromisoformat(
+                    str(scheduled_at).replace("Z", "+00:00")
+                )
+                if scheduled_time.tzinfo is None:
+                    scheduled_time = scheduled_time.replace(tzinfo=IST)
+                if scheduled_time.astimezone(IST) > now:
+                    continue
+            except (TypeError, ValueError):
+                logging.warning("Skipping Reel %s: invalid scheduled_at value.", reel.get("id"))
+                continue
+
         # Do not process today's later slot early, but allow overdue records.
         if scheduled_date == today and not reel.get("user_id") and reel.get("id") != expected_id:
             continue
