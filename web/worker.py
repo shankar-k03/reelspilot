@@ -6,6 +6,7 @@ then publishes only queue rows explicitly approved by their owner.
 import logging
 import os
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
 from supabase import create_client
@@ -62,10 +63,12 @@ def configure_tenant(user_id, connections):
 
 
 def enqueue_autopilot_jobs(db):
-    """Create at most one new niche-specific generation job per due workspace."""
+    """Queue one video ahead of each configured local publishing slot."""
     now = datetime.now(timezone.utc)
     profiles = db.table("reelspilot_profiles").select(
-        "user_id,autopilot_topic,autopilot_category,autopilot_frequency_hours,autopilot_auto_publish,language,tone"
+        "user_id,autopilot_topic,autopilot_category,autopilot_daily_video_count,"
+        "autopilot_publish_times,autopilot_timezone,autopilot_last_slot,"
+        "autopilot_auto_publish,language,tone"
     ).eq("autopilot_enabled", True).execute().data or []
     for profile in profiles:
         user_id = profile.get("user_id")
@@ -77,24 +80,50 @@ def enqueue_autopilot_jobs(db):
         ).eq("job_type", "generate").in_("status", ["queued", "running"]).limit(1).execute().data or []
         if active:
             continue
-        recent_content = db.table("reelspilot_content").select(
-            "id,prompt,created_at"
-        ).eq("user_id", user_id).order("created_at", desc=True).limit(100).execute().data or []
-        auto_items = [item for item in recent_content if str(item.get("prompt") or "").startswith("AUTOPILOT::")]
-        if auto_items:
-            try:
-                last_created = datetime.fromisoformat(auto_items[0]["created_at"].replace("Z", "+00:00"))
-                if now - last_created < timedelta(hours=int(profile.get("autopilot_frequency_hours") or 24)):
-                    continue
-            except (ValueError, TypeError, KeyError):
-                pass
-        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-        todays = db.table("reelspilot_content").select("id").eq(
-            "user_id", user_id
-        ).gte("created_at", day_start).limit(5).execute().data or []
-        if len(todays) >= 4:
-            log.info("Autopilot daily generation cap reached for workspace %s.", user_id[:8])
+
+        try:
+            zone = ZoneInfo(profile.get("autopilot_timezone") or "Asia/Kolkata")
+        except Exception:
+            log.exception("Invalid Autopilot timezone for workspace %s", user_id[:8])
             continue
+        local_now = now.astimezone(zone)
+        times = sorted(set(profile.get("autopilot_publish_times") or ["09:00", "18:00"]))
+        daily_count = int(profile.get("autopilot_daily_video_count") or len(times))
+        if len(times) != daily_count or not times:
+            log.warning("Autopilot schedule is invalid for workspace %s.", user_id[:8])
+            continue
+
+        # Start generation up to 60 minutes before the requested publish time.
+        # The content row carries scheduled_at so the publisher waits for that slot.
+        eligible = []
+        for time_value in times:
+            try:
+                hour, minute = map(int, time_value.split(":"))
+                slot_local = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                slot_utc = slot_local.astimezone(timezone.utc)
+                if local_now >= slot_local - timedelta(minutes=60):
+                    slot_key = f"{local_now.date().isoformat()}T{time_value}"
+                    if slot_key != profile.get("autopilot_last_slot"):
+                        eligible.append((slot_local, slot_utc, slot_key))
+            except (ValueError, TypeError):
+                log.warning("Invalid Autopilot time '%s' for workspace %s.", time_value, user_id[:8])
+                continue
+        if not eligible:
+            continue
+        slot_local, slot_utc, slot_key = sorted(eligible, key=lambda item: item[0])[0]
+
+        local_day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+        todays_content = db.table("reelspilot_content").select(
+            "id,prompt,created_at"
+        ).eq("user_id", user_id).gte("created_at", local_day_start).execute().data or []
+        autopilot_count = sum(
+            1 for item in todays_content
+            if str(item.get("prompt") or "").startswith("AUTOPILOT::")
+        )
+        if autopilot_count >= daily_count:
+            log.info("Autopilot daily limit reached for workspace %s.", user_id[:8])
+            continue
+
         prompt = (
             "AUTOPILOT:: Create one fresh, original short-form educational video idea strictly within this fixed niche: "
             + topic
@@ -114,7 +143,13 @@ def enqueue_autopilot_jobs(db):
             "style": style,
             "language": language,
             "status": "queued",
-            "source_data": {"source": "autopilot", "niche": topic},
+            "scheduled_at": slot_utc.isoformat(),
+            "source_data": {
+                "source": "autopilot",
+                "niche": topic,
+                "scheduled_slot": slot_key,
+                "timezone": profile.get("autopilot_timezone") or "Asia/Kolkata",
+            },
         }).execute().data[0]
         db.table("reelspilot_jobs").insert({
             "user_id": user_id,
@@ -130,7 +165,13 @@ def enqueue_autopilot_jobs(db):
             },
             "run_after": now.isoformat(),
         }).execute()
-        log.info("Autopilot queued a new video for workspace %s.", user_id[:8])
+        db.table("reelspilot_profiles").update({
+            "autopilot_last_slot": slot_key,
+        }).eq("user_id", user_id).execute()
+        log.info(
+            "Autopilot queued video for workspace %s at %s (%s).",
+            user_id[:8], slot_local.strftime("%Y-%m-%d %H:%M"), profile.get("autopilot_timezone")
+        )
 
 
 def process_generation_jobs(db):
