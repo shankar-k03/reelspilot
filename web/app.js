@@ -34,9 +34,23 @@ function applyScheduleTime(time){const input=$("schedule-datetime");if(!input)re
 function applyNextScheduleSlot(){const now=new Date();const slots=["09:00","13:00","18:00","21:00"];const next=slots.find(time=>{const [h,m]=time.split(":").map(Number);const d=new Date();d.setHours(h,m,0,0);return d>now;})||"09:00";applyScheduleTime(next);}
 function renderPlanner(){
   const select=$("schedule-content-select");
-  const readyQueue=new Map(state.reels.filter(r=>r.content_id&&(r.storage_path||r.video_filename)&&!r.deleted_from_storage).map(r=>[r.content_id,r]));
-  const reviewItems=state.content.filter(item=>["review","scheduled","approved"].includes(item.status)&&(item.video_path||readyQueue.has(item.id)));
-  if(select){const current=select.value;select.innerHTML='<option value="">'+(reviewItems.length?"Select a video ready to publish":"No videos ready yet — finish creating a video first")+'</option>'+reviewItems.map(item=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.title||item.prompt||"Untitled video")+'</option>').join("");select.disabled=!reviewItems.length;if(reviewItems.some(item=>item.id===current))select.value=current;}
+  const queueByContent=new Map(state.reels.filter(r=>r.content_id&&!r.deleted_from_storage).map(r=>[r.content_id,r]));
+  const allItems=state.content;
+  const readyItems=allItems.filter(item=>["review","scheduled","approved"].includes((item.status||"").toLowerCase())&&queueByContent.has(item.id));
+  if(select){
+    const current=select.value;
+    const options=allItems.map(item=>{
+      const status=(item.status||"queued").toLowerCase();
+      const ready=["review","scheduled","approved"].includes(status)&&queueByContent.has(item.id);
+      const label=item.title||item.prompt||"Untitled video";
+      const statusLabel=ready?(status==="review"?"Ready · awaiting approval":status==="scheduled"?"Scheduled":"Ready to publish"):"In progress · video not ready";
+      return '<option value="'+escapeHtml(item.id)+'" '+(ready?"":"disabled")+ '>'+escapeHtml(label)+' — '+statusLabel+'</option>';
+    }).join("");
+    select.innerHTML='<option value="">'+(allItems.length?"Choose a video":"No videos created yet")+'</option>'+options;
+    select.disabled=allItems.length===0;
+    if(readyItems.some(item=>item.id===current))select.value=current;
+    else select.value="";
+  }
   const detectedZone=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";if($("settings-timezone"))$("settings-timezone").textContent=detectedZone;
   const dateInput=$("schedule-datetime");if(dateInput&&!dateInput.value){const d=new Date(Date.now()+60*60*1000);d.setMinutes(Math.ceil(d.getMinutes()/15)*15,0,0);dateInput.value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);dateInput.min=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);}
   const linked=new Set(state.reels.map(r=>r.content_id).filter(Boolean));
