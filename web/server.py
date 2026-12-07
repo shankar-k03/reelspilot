@@ -169,6 +169,7 @@ class ScheduleRequest(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
+    display_name: str = Field(default="Creator", min_length=1, max_length=80)
     workspace_name: str = Field(default="My creator studio", max_length=100)
     niche: str = Field(default="", max_length=300)
     language: Literal["English"] = "English"
