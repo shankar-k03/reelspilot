@@ -314,8 +314,8 @@ def schedule_content(content_id: str, payload: ScheduleRequest, request: Request
     ).eq("user_id", user["id"]).maybe_single().execute().data
     if not content:
         raise HTTPException(404, "This content item was not found in your workspace.")
-    if content["status"] != "review":
-        raise HTTPException(409, "Only a video ready for review can be scheduled.")
+    if content["status"] not in {"review", "scheduled", "approved"}:
+        raise HTTPException(409, "Only a reviewed or scheduled video can be rescheduled.")
     queued = db.table("reelspilot_queue").select("id").eq(
         "content_id", content_id
     ).eq("user_id", user["id"]).maybe_single().execute().data
