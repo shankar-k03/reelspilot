@@ -101,7 +101,7 @@ def enqueue_autopilot_jobs(db):
                 hour, minute = map(int, time_value.split(":"))
                 slot_local = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
                 slot_utc = slot_local.astimezone(timezone.utc)
-                if local_now >= slot_local - timedelta(minutes=60):
+                if local_now >= slot_local - timedelta(minutes=60) and local_now <= slot_local + timedelta(minutes=60):
                     slot_key = f"{local_now.date().isoformat()}T{time_value}"
                     if slot_key != profile.get("autopilot_last_slot"):
                         eligible.append((slot_local, slot_utc, slot_key))
