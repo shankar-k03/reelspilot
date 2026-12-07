@@ -164,6 +164,10 @@ class GenerateRequest(BaseModel):
     language: Literal["English"] = "English"
 
 
+class ScheduleRequest(BaseModel):
+    scheduled_at: datetime
+
+
 class ProfileUpdate(BaseModel):
     workspace_name: str = Field(default="My creator studio", max_length=100)
     niche: str = Field(default="", max_length=300)
@@ -292,11 +296,44 @@ def preview_content(content_id: str, request: Request):
     return {"url": url, "expires_in": 600}
 
 
+@app.put("/api/content/{content_id}/schedule")
+def schedule_content(content_id: str, payload: ScheduleRequest, request: Request):
+    user = current_user(request)
+    scheduled_at = payload.scheduled_at
+    if scheduled_at.tzinfo is None:
+        raise HTTPException(400, "Choose a date and time with a valid timezone.")
+    scheduled_at = scheduled_at.astimezone(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if scheduled_at <= now:
+        raise HTTPException(400, "Choose a future publishing time.")
+    if scheduled_at > now + timedelta(days=365):
+        raise HTTPException(400, "Scheduling is limited to the next 12 months.")
+    db = db_client()
+    content = db.table("reelspilot_content").select("id,status").eq(
+        "id", content_id
+    ).eq("user_id", user["id"]).maybe_single().execute().data
+    if not content:
+        raise HTTPException(404, "This content item was not found in your workspace.")
+    if content["status"] != "review":
+        raise HTTPException(409, "Only a video ready for review can be scheduled.")
+    queued = db.table("reelspilot_queue").select("id").eq(
+        "content_id", content_id
+    ).eq("user_id", user["id"]).maybe_single().execute().data
+    if not queued:
+        raise HTTPException(409, "The rendered video is not in the publishing queue yet.")
+    db.table("reelspilot_content").update({
+        "scheduled_at": scheduled_at.isoformat(),
+        "updated_at": now.isoformat()
+    }).eq("id", content_id).eq("user_id", user["id"]).execute()
+    return {"status": "scheduled", "scheduled_at": scheduled_at.isoformat(),
+            "message": "Publishing time saved. Approve the video when it is ready to go live."}
+
+
 @app.post("/api/content/{content_id}/approve")
 def approve_content(content_id: str, request: Request):
     user = current_user(request)
     db = db_client()
-    content = db.table("reelspilot_content").select("id,status").eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
+    content = db.table("reelspilot_content").select("id,status,scheduled_at").eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
     if not content:
         raise HTTPException(404, "This content item was not found in your workspace.")
     if content["status"] != "review":
@@ -308,9 +345,9 @@ def approve_content(content_id: str, request: Request):
         "status": "pending", "youtube_status": "pending"
     }).eq("content_id", content_id).eq("user_id", user["id"]).execute()
     db.table("reelspilot_content").update({
-        "status": "approved", "updated_at": datetime.now(timezone.utc).isoformat()
+        "status": "scheduled" if content.get("scheduled_at") else "approved", "updated_at": datetime.now(timezone.utc).isoformat()
     }).eq("id", content_id).eq("user_id", user["id"]).execute()
-    return {"status": "approved", "message": "Approved. The publishing worker will publish to your connected channels."}
+    return {"status": "approved", "scheduled_at": content.get("scheduled_at"), "message": "Approved. The publishing worker will publish at the scheduled time."}
 
 
 @app.post("/api/content/{content_id}/retry")
