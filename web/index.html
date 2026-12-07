@@ -84,13 +84,13 @@
         </section>
 
         <section class="page" id="page-planner">
-          <div class="page-title-row"><div><span class="eyebrow">PUBLISHING WORKSPACE</span><h1>Content calendar</h1><p class="muted">Plan each post and control exactly when it goes live.</p></div><button class="btn btn-primary" data-go="studio">＋ Create video</button></div>
+          <div class="page-title-row"><div><span class="eyebrow">PUBLISHING WORKSPACE</span><h1>Content calendar</h1><p class="muted">Plan each post and set its publishing date and time.</p></div><button class="btn btn-primary" data-go="studio">＋ Create video</button></div>
           <div class="planner-layout">
             <section class="panel schedule-panel">
-              <div class="panel-heading"><div><h3>Set publishing time</h3><p class="muted">Choose a reviewed video, date and time.</p></div><span class="secure-pill">Approval required</span></div>
+              <div class="panel-heading"><div><h3>Set publishing time</h3><p class="muted">Choose a reviewed video, date and time. Publishing is checked every five minutes.</p></div><span class="secure-pill">Approval required</span></div>
               <form id="schedule-form" class="schedule-form">
                 <label>Video to publish<select id="schedule-content-select" required><option value="">Select a video ready for review</option></select></label>
-                <div class="form-two"><label>Publishing date and time<input id="schedule-datetime" type="datetime-local" required></label><label>Timezone<input id="schedule-timezone" type="text" readonly></label></div>
+                <div class="form-two"><label>Publishing date and time<input id="schedule-datetime" type="datetime-local" step="300" required></label><label>Timezone<input id="schedule-timezone" type="text" readonly></label></div>
                 <div class="schedule-foot"><span class="muted">The video will publish only after you approve it.</span><button class="btn btn-primary" type="submit" id="schedule-submit">Save publishing time →</button></div>
                 <div id="schedule-message" class="auth-message" role="status"></div>
               </form>
