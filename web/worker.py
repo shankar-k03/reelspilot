@@ -157,6 +157,20 @@ def process_approved_queue(db):
         # Process all due approved items for this user in one scheduled run.
         for _ in range(2):
             reels = get_all_reels()
+            # The content table is the source of truth for each creator's
+            # requested publishing time; merge it into the queue records.
+            content_ids = list({r.get("content_id") for r in reels if r.get("content_id")})
+            schedule_by_content = {}
+            if content_ids:
+                scheduled_content = db.table("reelspilot_content").select(
+                    "id,scheduled_at"
+                ).eq("user_id", user_id).in_("id", content_ids).execute().data or []
+                schedule_by_content = {
+                    row["id"]: row.get("scheduled_at") for row in scheduled_content
+                }
+            for row in reels:
+                if row.get("content_id"):
+                    row["scheduled_at"] = schedule_by_content.get(row["content_id"])
             reel = find_due_reel(reels)
             if reel is None:
                 break
