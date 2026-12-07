@@ -418,12 +418,21 @@ def start_connection(provider: str, request: Request):
         if not client_id:
             raise HTTPException(503, "Meta OAuth app credentials are not configured.")
         redirect_uri = f"{API_PUBLIC_URL}/api/oauth/instagram/callback"
+        # New Meta apps use Instagram API with Unified Login (Facebook Login for Business).
+        # The selected configuration defines the assets and permissions; do not send scope.
+        config_id = os.getenv("INSTAGRAM_LOGIN_CONFIG_ID", "2083688385666092").strip()
+        if not config_id:
+            raise HTTPException(503, "Instagram Unified Login configuration ID is missing.")
         params = {
-            "client_id": client_id, "redirect_uri": redirect_uri, "state": state,
+            "client_id": client_id,
+            "config_id": config_id,
+            "redirect_uri": redirect_uri,
+            "state": state,
             "response_type": "code",
-            "scope": "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish",
+            "display": "popup",
+            "prompt": "login",
         }
-        url = "https://www.facebook.com/" + API_VERSION + "/dialog/oauth?" + urlencode(params)
+        url = "https://www.facebook.com/dialog/oauth?" + urlencode(params)
     else:
         client_id = os.getenv("YOUTUBE_CLIENT_ID", "").strip()
         if not client_id:
@@ -448,114 +457,82 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         owner = consume_oauth_state(db, state, "instagram")
         app_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
         app_secret = os.getenv("INSTAGRAM_APP_SECRET", "").strip()
-        if not code or not app_id or not app_secret:
-            raise RuntimeError("Meta OAuth configuration is incomplete.")
-        redirect_uri = f"{API_PUBLIC_URL}/api/oauth/instagram/callback"
+        config_id = os.getenv("INSTAGRAM_LOGIN_CONFIG_ID", "2083688385666092").strip()
+        if not code or not app_id or not app_secret or not config_id:
+            raise RuntimeError("Instagram Unified Login configuration is incomplete.")
+
+        # Unified Login exchanges the one-time code directly for a Business
+        # Integration System User Access Token. Do not perform the legacy
+        # Facebook user-token / long-lived-token exchange.
         token_response = requests.get(f"{META_GRAPH}/oauth/access_token", params={
-            "client_id": app_id, "client_secret": app_secret, "redirect_uri": redirect_uri, "code": code,
+            "client_id": app_id,
+            "client_secret": app_secret,
+            "code": code,
         }, timeout=30)
-        token_payload = check_meta_response(token_response, "authorization-code exchange")
-        short_token = token_payload.get("access_token")
-        if not short_token:
-            raise RuntimeError("Meta authorization-code exchange returned no access token.")
-        long_response = requests.get(f"{META_GRAPH}/oauth/access_token", params={
-            "grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret,
-            "fb_exchange_token": short_token,
-        }, timeout=30)
-        token_data = check_meta_response(long_response, "long-lived token exchange")
+        token_data = check_meta_response(token_response, "Unified Login authorization-code exchange")
         token = token_data.get("access_token")
         if not token:
-            raise RuntimeError("Meta long-lived token exchange returned no access token.")
-        # Verify the granted permissions and discover Pages. Business portfolio
-        # assignments can be exposed through the assigned_pages edge rather than
-        # the classic /me/accounts edge, so try both without requiring
-        # business_management or exposing credentials in logs.
-        permission_response = requests.get(f"{META_GRAPH}/me/permissions", params={
+            raise RuntimeError("Meta Unified Login returned no access token.")
+
+        # With Unified Login, /me is the business integration system user.
+        # The shared Instagram accounts are exposed on this dedicated edge;
+        # Facebook Page discovery (/me/accounts) is not part of this flow.
+        business_response = requests.get(f"{META_GRAPH}/me", params={
+            "fields": "client_business_id",
             "access_token": token,
         }, timeout=30)
-        permission_payload = check_meta_response(permission_response, "Meta permission verification")
-        granted = {
-            item.get("permission") for item in permission_payload.get("data", [])
-            if item.get("status") == "granted"
-        }
-        required = {"pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish"}
-        missing = sorted(required - granted)
-        pages = []
-        pages_response = requests.get(f"{META_GRAPH}/me/accounts", params={
-            "fields": "id,name,access_token", "access_token": token,
-        }, timeout=30)
-        pages_payload = check_meta_response(pages_response, "Facebook Page lookup")
-        pages = pages_payload.get("data", [])
-
-        # Fallback for Pages assigned through a Meta Business portfolio.
-        if not pages:
-            me_response = requests.get(f"{META_GRAPH}/me", params={
-                "fields": "id", "access_token": token,
-            }, timeout=30)
-            me_payload = check_meta_response(me_response, "Meta user lookup")
-            user_id = me_payload.get("id")
-            if user_id:
-                assigned_response = requests.get(f"{META_GRAPH}/{user_id}/assigned_pages", params={
-                    "access_token": token,
-                }, timeout=30)
-                if assigned_response.ok:
-                    assigned_payload = assigned_response.json()
-                    for assigned_page in assigned_payload.get("data", []):
-                        page_id = assigned_page.get("id")
-                        if not page_id:
-                            continue
-                        detail_response = requests.get(f"{META_GRAPH}/{page_id}", params={
-                            "fields": "id,name,access_token", "access_token": token,
-                        }, timeout=30)
-                        if detail_response.ok:
-                            page_detail = detail_response.json()
-                            if page_detail.get("id"):
-                                pages.append(page_detail)
-
-        if not pages:
-            if missing:
-                raise RuntimeError(
-                    "Meta did not grant these required permissions: " + ", ".join(missing)
-                    + ". Re-authorise ReelsPilot and enable all requested Page and Instagram permissions."
-                )
+        business_data = check_meta_response(business_response, "client business lookup")
+        client_business_id = business_data.get("client_business_id")
+        if not client_business_id:
             raise RuntimeError(
-                "Meta granted the requested permissions, but returned no Pages from /me/accounts "
-                "or the business-assigned Pages lookup. The logged-in Facebook profile may not be "
-                "exposed as a business-scoped user to this app. Check Meta app access and business assignment."
+                "Meta connected the account but did not return a client business ID. "
+                "Check that the selected Unified Login configuration uses a business portfolio."
             )
-        linked = None
-        instagram = None
-        for page in pages:
-            page_token = page.get("access_token") or token
-            instagram_response = requests.get(f"{META_GRAPH}/{page['id']}", params={
-                "fields": "instagram_business_account{id,username}",
-                "access_token": page_token,
-            }, timeout=30)
-            page_payload = check_meta_response(instagram_response, "Instagram account lookup for Page " + str(page.get("id", "unknown")))
-            instagram = page_payload.get("instagram_business_account")
-            if instagram and instagram.get("id"):
-                linked = page
-                break
-        if not linked or not instagram:
-            raise RuntimeError("Meta returned Facebook Pages, but none exposed a linked Instagram Professional account. Check the Page-to-Instagram connection and grant the app Instagram and Page permissions.")
-        page_token = linked.get("access_token") or token
-        save_connection(db, owner["user_id"], "instagram", str(instagram["id"]),
-                        instagram.get("username") or linked.get("name") or "Instagram account",
-                        page_token, None, token_data.get("expires_in"),
-                        ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish"],
-                        {"page_id": linked.get("id"), "page_name": linked.get("name")})
-        db.table("reelspilot_queue").update({"status": "pending"}).eq("user_id", owner["user_id"]).eq("status", "not_connected").execute()
+
+        accounts_response = requests.get(f"{META_GRAPH}/me/assigned_instagram_accounts", params={
+            "fields": "id,username",
+            "access_token": token,
+        }, timeout=30)
+        accounts_data = check_meta_response(accounts_response, "shared Instagram account lookup")
+        accounts = accounts_data.get("data", []) or []
+        if not accounts:
+            raise RuntimeError(
+                "Meta authorised the app but shared no Instagram accounts. "
+                "Edit the selected Unified Login configuration, include the Instagram account "
+                "as an asset and grant instagram_basic, then connect again."
+            )
+
+        # The current ReelsPilot workspace supports one Instagram destination.
+        account = accounts[0]
+        account_id = str(account.get("id") or "")
+        if not account_id:
+            raise RuntimeError("Meta returned a shared Instagram account without an account ID.")
+
+        granted_scopes = ["instagram_basic", "instagram_content_publish"]
+        save_connection(
+            db, owner["user_id"], "instagram", account_id,
+            account.get("username") or "Instagram account",
+            token, None, token_data.get("expires_in"),
+            granted_scopes,
+            {
+                "login_mode": "unified",
+                "client_business_id": str(client_business_id),
+                "config_id": config_id,
+            },
+        )
+        db.table("reelspilot_queue").update({"status": "pending"}).eq(
+            "user_id", owner["user_id"]
+        ).eq("status", "not_connected").execute()
         return safe_redirect("connected", "Instagram")
     except Exception as exc:
-        # Surface only safe, actionable diagnostics. Never expose provider URLs,
-        # access tokens, app secrets, authorization codes or OAuth state.
+        # Never log OAuth codes, state, tokens, secrets, or callback URLs.
         if isinstance(exc, RuntimeError):
             diagnostic = str(exc)[:500]
         elif isinstance(exc, HTTPException):
             diagnostic = str(exc.detail)[:500]
         else:
             diagnostic = f"Server error ({type(exc).__name__}). Check the API deployment configuration."
-        logger.error("Instagram OAuth callback failed; diagnostic=%s", diagnostic)
+        logger.error("Instagram Unified Login callback failed; diagnostic=%s", diagnostic)
         return safe_redirect("connection_error", diagnostic)
 
 
