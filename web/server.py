@@ -161,7 +161,7 @@ class GenerateRequest(BaseModel):
     prompt: str = Field(min_length=8, max_length=2000)
     category: Literal["psychology", "book_summary", "experiment", "life_skill", "science"] = "psychology"
     style: Literal["cinematic", "documentary", "minimal"] = "cinematic"
-    language: Literal["English"] = "English"
+    language: Literal["English", "Hindi", "Tamil", "Telugu"] = "English"
 
 
 class ScheduleRequest(BaseModel):
@@ -174,6 +174,7 @@ class ProfileUpdate(BaseModel):
     niche: str = Field(default="", max_length=300)
     language: Literal["English"] = "English"
     tone: Literal["cinematic", "documentary", "energetic"] = "cinematic"
+    approval_required: bool = True
 
 
 @app.get("/api/health")
@@ -195,6 +196,9 @@ def get_profile(request: Request):
         "user_id": user["id"],
         "display_name": (user.get("email") or "Creator").split("@")[0],
         "workspace_name": "My creator studio",
+        "language": "English",
+        "tone": "cinematic",
+        "approval_required": True,
     }
     saved = db.table("reelspilot_profiles").upsert(profile).execute()
     saved_rows = getattr(saved, "data", None) if saved is not None else None
@@ -322,12 +326,17 @@ def schedule_content(content_id: str, payload: ScheduleRequest, request: Request
     ).eq("user_id", user["id"]).maybe_single().execute().data
     if not queued:
         raise HTTPException(409, "The rendered video is not in the publishing queue yet.")
+    profile = db.table("reelspilot_profiles").select("approval_required").eq("user_id", user["id"]).maybe_single().execute().data or {}
+    approval_required = profile.get("approval_required", True)
     db.table("reelspilot_content").update({
         "scheduled_at": scheduled_at.isoformat(),
+        "status": "review" if approval_required else "scheduled",
         "updated_at": now.isoformat()
     }).eq("id", content_id).eq("user_id", user["id"]).execute()
+    if not approval_required:
+        db.table("reelspilot_queue").update({"status": "pending", "youtube_status": "pending"}).eq("content_id", content_id).eq("user_id", user["id"]).execute()
     return {"status": "scheduled", "scheduled_at": scheduled_at.isoformat(),
-            "message": "Publishing time saved. Approve the video when it is ready to go live."}
+            "approval_required": approval_required, "message": "Publishing time saved."}
 
 
 @app.post("/api/content/{content_id}/approve")
