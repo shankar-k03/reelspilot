@@ -461,13 +461,14 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         if not code or not app_id or not app_secret or not config_id:
             raise RuntimeError("Instagram Unified Login configuration is incomplete.")
 
-        # Unified Login exchanges the one-time code directly for a Business
-        # Integration System User Access Token. Do not perform the legacy
-        # Facebook user-token / long-lived-token exchange.
+        # The token exchange must use the exact redirect_uri sent in the
+        # authorization request. Keep both values derived from API_PUBLIC_URL.
+        redirect_uri = f"{API_PUBLIC_URL}/api/oauth/instagram/callback"
         token_response = requests.get(f"{META_GRAPH}/oauth/access_token", params={
             "client_id": app_id,
             "client_secret": app_secret,
             "code": code,
+            "redirect_uri": redirect_uri,
         }, timeout=30)
         token_data = check_meta_response(token_response, "Unified Login authorization-code exchange")
         token = token_data.get("access_token")
