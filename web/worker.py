@@ -101,7 +101,7 @@ def process_generation_jobs(db):
         try:
             configure_tenant(user_id, {})
             profile = db.table("reelspilot_profiles").select(
-                "niche,language,tone"
+                "niche,language,tone,approval_required"
             ).eq("user_id", user_id).maybe_single().execute().data or {}
             creator_brief = str(payload.get("prompt") or "").strip()
             if profile.get("niche"):
@@ -113,15 +113,20 @@ def process_generation_jobs(db):
                 "style": payload.get("style") or profile.get("tone") or "cinematic",
                 "language": payload.get("language") or profile.get("language") or "English",
             })
+            approval_required = profile.get("approval_required", True)
+            if not approval_required:
+                db.table("reelspilot_queue").update({
+                    "status": "pending", "youtube_status": "pending"
+                }).eq("content_id", content_id).eq("user_id", user_id).execute()
             db.table("reelspilot_content").update({
-                "status": "review",
+                "status": "review" if approval_required else "approved",
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }).eq("id", content_id).eq("user_id", user_id).execute()
             db.table("reelspilot_jobs").update({
                 "status": "succeeded", "error": None,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }).eq("id", job_id).execute()
-            log.info("Generation job %s completed and is awaiting creator approval.", job_id)
+            log.info("Generation job %s completed; approval_required=%s.", job_id, approval_required)
         except Exception as exc:
             log.exception("Generation job %s failed.", job_id)
             db.table("reelspilot_content").update({
