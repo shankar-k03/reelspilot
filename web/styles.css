@@ -72,3 +72,23 @@ body{background:var(--bg);color:var(--text);font-size:14px}
 .detected-timezone{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border:1px solid #e5eaf1;border-radius:10px;background:#fbfcfe;font-size:11px}
 .detected-timezone b{color:#4b5870}
 .detected-timezone span{color:#65738a;text-align:right}
+
+
+/* AI Autopilot */
+.autopilot-panel{margin-top:24px;padding:clamp(20px,3vw,32px);border:1px solid rgba(105,87,220,.22);background:linear-gradient(135deg,rgba(105,87,220,.07),rgba(28,163,132,.045) 65%,var(--panel,#fff));}
+.autopilot-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:24px}
+.autopilot-heading h2{font-size:clamp(24px,3vw,32px);margin:7px 0}
+.autopilot-heading p{max-width:680px;margin:0}
+.autopilot-panel .form-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:16px}
+.autopilot-panel label{display:flex;flex-direction:column;gap:8px;font-weight:600}
+.autopilot-panel input:not([type=checkbox]),.autopilot-panel select{width:100%;min-height:46px;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:11px 13px;background:var(--surface,#fff);color:inherit}
+.autopilot-panel .approval-setting{flex-direction:row;align-items:flex-start;padding:12px 0}
+.autopilot-panel .approval-setting input{margin-top:4px}
+.autopilot-panel .approval-setting span{display:flex;flex-direction:column;gap:5px}
+.autopilot-panel .approval-setting small{font-weight:400;color:var(--muted,#667085)}
+.autopilot-platforms{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0 20px;padding:14px 16px;border:1px solid var(--line,#e5e7eb);border-radius:12px}
+.autopilot-platforms span{width:100%;font-size:12px;color:var(--muted,#667085);text-transform:uppercase;letter-spacing:.08em}
+.autopilot-platforms b{font-size:13px;padding:7px 10px;border-radius:999px;background:rgba(105,87,220,.09)}
+.autopilot-platforms small{color:var(--muted,#667085);font-size:12px}
+.autopilot-actions{display:flex;gap:12px;flex-wrap:wrap}
+@media(max-width:700px){.autopilot-panel .form-two{grid-template-columns:1fr}.autopilot-heading{flex-direction:column}.autopilot-actions .btn{width:100%}}
