@@ -166,7 +166,7 @@ class GenerateRequest(BaseModel):
 
 class AutopilotUpdate(BaseModel):
     enabled: bool = False
-    topic: str = Field(default="", min_length=3, max_length=300)
+    topic: str = Field(default="", max_length=300)
     category: Literal["psychology", "book_summary", "experiment", "life_skill", "science"] = "psychology"
     frequency_hours: Literal[8, 12, 24, 48, 168] = 24
     auto_publish: bool = False
