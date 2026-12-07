@@ -429,6 +429,7 @@ def start_connection(provider: str, request: Request):
             "redirect_uri": redirect_uri,
             "state": state,
             "response_type": "code",
+            "override_default_response_type": "true",
             "display": "popup",
             "prompt": "login",
         }
