@@ -466,16 +466,63 @@ def instagram_callback(code: str = "", state: str = "", error: str = ""):
         token = token_data.get("access_token")
         if not token:
             raise RuntimeError("Meta long-lived token exchange returned no access token.")
-        # Fetch Pages first, then query each Page for its linked Instagram
-        # professional account. Some Graph API responses omit the nested
-        # instagram_business_account field from /me/accounts.
+        # Verify the granted permissions and discover Pages. Business portfolio
+        # assignments can be exposed through the assigned_pages edge rather than
+        # the classic /me/accounts edge, so try both without requiring
+        # business_management or exposing credentials in logs.
+        permission_response = requests.get(f"{META_GRAPH}/me/permissions", params={
+            "access_token": token,
+        }, timeout=30)
+        permission_payload = check_meta_response(permission_response, "Meta permission verification")
+        granted = {
+            item.get("permission") for item in permission_payload.get("data", [])
+            if item.get("status") == "granted"
+        }
+        required = {"pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish"}
+        missing = sorted(required - granted)
+        pages = []
         pages_response = requests.get(f"{META_GRAPH}/me/accounts", params={
             "fields": "id,name,access_token", "access_token": token,
         }, timeout=30)
         pages_payload = check_meta_response(pages_response, "Facebook Page lookup")
         pages = pages_payload.get("data", [])
+
+        # Fallback for Pages assigned through a Meta Business portfolio.
         if not pages:
-            raise RuntimeError("Meta returned no Facebook Pages for the authorised account. Check Page access and the pages_show_list permission.")
+            me_response = requests.get(f"{META_GRAPH}/me", params={
+                "fields": "id", "access_token": token,
+            }, timeout=30)
+            me_payload = check_meta_response(me_response, "Meta user lookup")
+            user_id = me_payload.get("id")
+            if user_id:
+                assigned_response = requests.get(f"{META_GRAPH}/{user_id}/assigned_pages", params={
+                    "access_token": token,
+                }, timeout=30)
+                if assigned_response.ok:
+                    assigned_payload = assigned_response.json()
+                    for assigned_page in assigned_payload.get("data", []):
+                        page_id = assigned_page.get("id")
+                        if not page_id:
+                            continue
+                        detail_response = requests.get(f"{META_GRAPH}/{page_id}", params={
+                            "fields": "id,name,access_token", "access_token": token,
+                        }, timeout=30)
+                        if detail_response.ok:
+                            page_detail = detail_response.json()
+                            if page_detail.get("id"):
+                                pages.append(page_detail)
+
+        if not pages:
+            if missing:
+                raise RuntimeError(
+                    "Meta did not grant these required permissions: " + ", ".join(missing)
+                    + ". Re-authorise ReelsPilot and enable all requested Page and Instagram permissions."
+                )
+            raise RuntimeError(
+                "Meta granted the requested permissions, but returned no Pages from /me/accounts "
+                "or the business-assigned Pages lookup. The logged-in Facebook profile may not be "
+                "exposed as a business-scoped user to this app. Check Meta app access and business assignment."
+            )
         linked = None
         instagram = None
         for page in pages:
