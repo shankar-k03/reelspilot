@@ -61,6 +61,78 @@ def configure_tenant(user_id, connections):
     return bool(instagram and os.environ["INSTAGRAM_ACCESS_TOKEN"]), bool(youtube and os.environ["YOUTUBE_REFRESH_TOKEN"])
 
 
+def enqueue_autopilot_jobs(db):
+    """Create at most one new niche-specific generation job per due workspace."""
+    now = datetime.now(timezone.utc)
+    profiles = db.table("reelspilot_profiles").select(
+        "user_id,autopilot_topic,autopilot_category,autopilot_frequency_hours,autopilot_auto_publish,language,tone"
+    ).eq("autopilot_enabled", True).execute().data or []
+    for profile in profiles:
+        user_id = profile.get("user_id")
+        topic = (profile.get("autopilot_topic") or "").strip()
+        if not user_id or not topic:
+            continue
+        active = db.table("reelspilot_jobs").select("id").eq(
+            "user_id", user_id
+        ).eq("job_type", "generate").in_("status", ["queued", "running"]).limit(1).execute().data or []
+        if active:
+            continue
+        recent_content = db.table("reelspilot_content").select(
+            "id,prompt,created_at"
+        ).eq("user_id", user_id).order("created_at", desc=True).limit(100).execute().data or []
+        auto_items = [item for item in recent_content if str(item.get("prompt") or "").startswith("AUTOPILOT::")]
+        if auto_items:
+            try:
+                last_created = datetime.fromisoformat(auto_items[0]["created_at"].replace("Z", "+00:00"))
+                if now - last_created < timedelta(hours=int(profile.get("autopilot_frequency_hours") or 24)):
+                    continue
+            except (ValueError, TypeError, KeyError):
+                pass
+        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        todays = db.table("reelspilot_content").select("id").eq(
+            "user_id", user_id
+        ).gte("created_at", day_start).limit(5).execute().data or []
+        if len(todays) >= 4:
+            log.info("Autopilot daily generation cap reached for workspace %s.", user_id[:8])
+            continue
+        prompt = (
+            "AUTOPILOT:: Create one fresh, original short-form educational video idea strictly within this fixed niche: "
+            + topic
+            + ". Research a specific, interesting angle suitable for a 30-60 second vertical video. "
+            "Avoid repeating the topics and titles in the creator's recent video library. "
+            "Use accurate, responsibly phrased facts, a strong opening hook, clear explanation and memorable ending. "
+            "Do not drift into unrelated niches. Topic brief: " + topic
+        )
+        category = profile.get("autopilot_category") or "psychology"
+        language = profile.get("language") or "English"
+        style = profile.get("tone") or "cinematic"
+        content = db.table("reelspilot_content").insert({
+            "user_id": user_id,
+            "title": "Autopilot · " + topic[:80],
+            "prompt": prompt,
+            "category": category,
+            "style": style,
+            "language": language,
+            "status": "queued",
+            "source_data": {"source": "autopilot", "niche": topic},
+        }).execute().data[0]
+        db.table("reelspilot_jobs").insert({
+            "user_id": user_id,
+            "content_id": content["id"],
+            "job_type": "generate",
+            "status": "queued",
+            "payload": {
+                "prompt": prompt,
+                "category": category,
+                "style": style,
+                "language": language,
+                "autopilot": True,
+            },
+            "run_after": now.isoformat(),
+        }).execute()
+        log.info("Autopilot queued a new video for workspace %s.", user_id[:8])
+
+
 def process_generation_jobs(db):
     stale_before = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     exhausted = db.table("reelspilot_jobs").select(
@@ -101,7 +173,7 @@ def process_generation_jobs(db):
         try:
             configure_tenant(user_id, {})
             profile = db.table("reelspilot_profiles").select(
-                "niche,language,tone,approval_required"
+                "niche,language,tone,approval_required,autopilot_auto_publish"
             ).eq("user_id", user_id).maybe_single().execute().data or {}
             creator_brief = str(payload.get("prompt") or "").strip()
             if profile.get("niche"):
@@ -114,6 +186,8 @@ def process_generation_jobs(db):
                 "language": payload.get("language") or profile.get("language") or "English",
             })
             approval_required = profile.get("approval_required", True)
+            if payload.get("autopilot"):
+                approval_required = not bool(profile.get("autopilot_auto_publish", False))
             if not approval_required:
                 db.table("reelspilot_queue").update({
                     "status": "pending", "youtube_status": "pending"
@@ -198,6 +272,7 @@ def process_approved_queue(db):
 
 def main():
     db = database()
+    enqueue_autopilot_jobs(db)
     process_generation_jobs(db)
     process_approved_queue(db)
     log.info("ReelsPilot multi-tenant worker finished.")
