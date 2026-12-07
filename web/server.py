@@ -170,8 +170,9 @@ class AutopilotUpdate(BaseModel):
     topic: str = Field(default="", max_length=300)
     category: Literal["psychology", "book_summary", "experiment", "life_skill", "science"] = "psychology"
     daily_video_count: int = Field(default=2, ge=1, le=5)
-    publish_times: list[str] = Field(default=["09:00", "18:00"], min_length=1, max_length=5)
-    timezone: str = Field(default="Asia/Kolkata", min_length=1, max_length=80)
+    publish_times: list[str] = Field(default=["09:00", "18:00"], min_length=0, max_length=5)
+    timezone: str = Field(default="UTC", min_length=1, max_length=80)
+    schedule_mode: Literal["automatic", "manual"] = "manual"
     auto_publish: bool = False
 
 
@@ -232,14 +233,17 @@ def get_autopilot(request: Request):
     row = db.table("reelspilot_profiles").select(
         "autopilot_enabled,autopilot_topic,autopilot_category,autopilot_daily_video_count,autopilot_publish_times,autopilot_timezone,autopilot_auto_publish"
     ).eq("user_id", user["id"]).maybe_single().execute().data or {}
-    times = row.get("autopilot_publish_times") or ["09:00", "18:00"]
+    times = row.get("autopilot_publish_times")
+    if times is None:
+        times = ["09:00", "18:00"]
     return {"autopilot": {
         "enabled": bool(row.get("autopilot_enabled", False)),
         "topic": row.get("autopilot_topic", ""),
         "category": row.get("autopilot_category", "psychology"),
-        "daily_video_count": int(row.get("autopilot_daily_video_count", len(times))),
+        "daily_video_count": int(row.get("autopilot_daily_video_count", len(times) or 2)),
         "publish_times": times,
-        "timezone": row.get("autopilot_timezone", "Asia/Kolkata"),
+        "schedule_mode": "automatic" if not times else "manual",
+        "timezone": row.get("autopilot_timezone", "UTC"),
         "auto_publish": bool(row.get("autopilot_auto_publish", False)),
     }}
 
@@ -249,8 +253,10 @@ def update_autopilot(payload: AutopilotUpdate, request: Request):
     user = current_user(request)
     if payload.enabled and not payload.topic.strip():
         raise HTTPException(400, "Choose a fixed niche or topic before enabling Autopilot.")
-    if len(payload.publish_times) != payload.daily_video_count:
+    if payload.schedule_mode == "manual" and len(payload.publish_times) != payload.daily_video_count:
         raise HTTPException(400, "Choose one upload time for each daily video.")
+    if payload.schedule_mode == "automatic" and payload.publish_times:
+        raise HTTPException(400, "Automatic timing should not include manually entered times.")
     if len(set(payload.publish_times)) != len(payload.publish_times):
         raise HTTPException(400, "Each daily upload time must be different.")
     for value in payload.publish_times:
@@ -269,7 +275,7 @@ def update_autopilot(payload: AutopilotUpdate, request: Request):
         "autopilot_topic": payload.topic.strip(),
         "autopilot_category": payload.category,
         "autopilot_daily_video_count": payload.daily_video_count,
-        "autopilot_publish_times": payload.publish_times,
+        "autopilot_publish_times": payload.publish_times if payload.schedule_mode == "manual" else [],
         "autopilot_timezone": payload.timezone,
         "autopilot_auto_publish": payload.auto_publish,
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -281,7 +287,8 @@ def update_autopilot(payload: AutopilotUpdate, request: Request):
         "topic": result.get("autopilot_topic", ""),
         "category": result.get("autopilot_category", "psychology"),
         "daily_video_count": int(result.get("autopilot_daily_video_count", payload.daily_video_count)),
-        "publish_times": result.get("autopilot_publish_times", payload.publish_times),
+        "publish_times": result.get("autopilot_publish_times", payload.publish_times if payload.schedule_mode == "manual" else []),
+        "schedule_mode": "automatic" if not (result.get("autopilot_publish_times") or []) else "manual",
         "timezone": result.get("autopilot_timezone", payload.timezone),
         "auto_publish": bool(result.get("autopilot_auto_publish", False)),
     }, "message": "Autopilot settings saved."}
