@@ -87,8 +87,10 @@ def enqueue_autopilot_jobs(db):
             log.exception("Invalid Autopilot timezone for workspace %s", user_id[:8])
             continue
         local_now = now.astimezone(zone)
-        times = sorted(set(profile.get("autopilot_publish_times") or ["09:00", "18:00"]))
-        daily_count = int(profile.get("autopilot_daily_video_count") or len(times))
+        daily_count = int(profile.get("autopilot_daily_video_count") or 2)
+        configured_times = profile.get("autopilot_publish_times") or []
+        automatic_times = {1: ["18:00"], 2: ["09:00", "18:00"], 3: ["09:00", "14:00", "19:00"], 4: ["08:00", "12:00", "16:00", "20:00"], 5: ["08:00", "11:00", "14:00", "17:00", "20:00"]}
+        times = sorted(set(configured_times if configured_times else automatic_times.get(daily_count, automatic_times[2])))
         if len(times) != daily_count or not times:
             log.warning("Autopilot schedule is invalid for workspace %s.", user_id[:8])
             continue
@@ -148,7 +150,7 @@ def enqueue_autopilot_jobs(db):
                 "source": "autopilot",
                 "niche": topic,
                 "scheduled_slot": slot_key,
-                "timezone": profile.get("autopilot_timezone") or "Asia/Kolkata",
+                "timezone": profile.get("autopilot_timezone") or "UTC",
             },
         }).execute().data[0]
         db.table("reelspilot_jobs").insert({
