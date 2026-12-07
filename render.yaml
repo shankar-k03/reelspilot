@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: reelspilot-studio-api
+    runtime: python
+    plan: free
+    branch: saas-web-app
+    buildCommand: pip install -r web/requirements.txt
+    startCommand: uvicorn web.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: PUBLIC_APP_URL
+        value: https://reelspi.netlify.app
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://reelspi.netlify.app
+      - key: OAUTH_ENCRYPTION_KEY
+        sync: false
+      - key: INSTAGRAM_APP_ID
+        sync: false
+      - key: INSTAGRAM_APP_SECRET
+        sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: INSTAGRAM_API_VERSION
+        value: v27.0

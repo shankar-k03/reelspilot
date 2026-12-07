@@ -61,22 +61,31 @@ def build_youtube_metadata(script, topic):
     return title, description[:5000], tags
 
 
-def generate_daily_reel():
+def generate_daily_reel(user_id=None, content_job=None):
     preview_only = os.getenv("REELSPILOT_PREVIEW_ONLY", "").lower() == "true"
     db = get_database()
     now = datetime.now(IST)
     today = now.date().isoformat()
     slot = get_time_slot()
-    reel_id = f"reel_{now.strftime('%Y%m%d')}_{slot}"
+    user_id = (user_id or os.getenv("REELSPILOT_USER_ID", "")).strip() or None
+    content_job = content_job or {}
+    content_suffix = str(content_job.get("content_id") or "")[:8]
+    suffix = f"_{content_suffix or user_id[:8]}" if user_id else ""
+    reel_id = f"reel_{now.strftime('%Y%m%d')}_{slot}{suffix}"
     filename = f"{reel_id}.mp4"
+    storage_path = f"{user_id}/{filename}" if user_id else filename
 
     if not preview_only:
-        existing = (
+        existing_query = (
             db.table("reelspilot_queue")
             .select("id")
             .eq("id", reel_id)
-            .execute()
         )
+        if user_id:
+            existing_query = existing_query.eq("user_id", user_id)
+        else:
+            existing_query = existing_query.is_("user_id", "null")
+        existing = existing_query.execute()
         if existing.data:
             logger.info("This Reel already exists. Skipping generation.")
             return
@@ -88,9 +97,24 @@ def generate_daily_reel():
 
     uploaded = False
     try:
-        topic = run_daily_content()
-        script = generate_video_script(topic)
+        topic = run_daily_content(
+            user_brief=content_job.get("prompt"),
+            category=content_job.get("category")
+        )
+        script = generate_video_script(
+            topic,
+            style=content_job.get("style", "cinematic"),
+            language=content_job.get("language", "English")
+        )
         youtube_title, youtube_description, youtube_tags = build_youtube_metadata(script, topic)
+        if user_id and content_job.get("content_id"):
+            db.table("reelspilot_content").update({
+                "title": script.get("title") or topic["topic"],
+                "status": "rendering",
+                "source_data": topic,
+                "script": script,
+                "updated_at": datetime.now(IST).isoformat()
+            }).eq("id", content_job["content_id"]).eq("user_id", user_id).execute()
 
         logger.info("Creating Reel: %s", topic["topic"])
         video_path = Path(assemble_reel(script))
@@ -107,7 +131,7 @@ def generate_daily_reel():
 
         storage = db.storage.from_(BUCKET)
         storage.upload(
-            filename,
+            storage_path,
             video_path.read_bytes(),
             file_options={
                 "content-type": "video/mp4",
@@ -127,20 +151,28 @@ def generate_daily_reel():
 
         db.table("reelspilot_queue").insert({
             "id": reel_id,
+            "user_id": user_id,
+            "content_id": content_job.get("content_id"),
             "video_filename": filename,
             "caption": caption,
             "youtube_title": youtube_title,
             "youtube_description": youtube_description,
             "youtube_tags": youtube_tags,
-            "youtube_status": "pending",
+            "youtube_status": "review" if user_id else "pending",
             "youtube_attempts": 0,
             "scheduled_date": today,
-            "status": "pending",
+            "status": "review" if user_id else "pending",
             "attempts": 0,
-            "storage_path": filename,
+            "storage_path": storage_path,
             "public_url": "",
             "deleted_from_storage": False
         }).execute()
+        if user_id and content_job.get("content_id"):
+            db.table("reelspilot_content").update({
+                "status": "review",
+                "video_path": storage_path,
+                "updated_at": datetime.now(IST).isoformat()
+            }).eq("id", content_job["content_id"]).eq("user_id", user_id).execute()
 
         logger.info(
             "%s Reel successfully generated and queued: %s",
@@ -151,7 +183,7 @@ def generate_daily_reel():
     except Exception:
         if uploaded:
             try:
-                db.storage.from_(BUCKET).remove([filename])
+                db.storage.from_(BUCKET).remove([storage_path])
             except Exception:
                 logger.exception("Could not remove orphaned upload.")
         raise

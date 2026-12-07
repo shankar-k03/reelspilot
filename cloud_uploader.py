@@ -19,9 +19,16 @@ def get_supabase():
     return create_client(url, key)
 
 
-def get_video_url(filename):
-    if not filename or "/" in filename or "\\" in filename:
-        raise ValueError("Invalid video filename.")
+def get_video_url(filename, storage_path=None):
+    path = storage_path or filename
+    parts = path.split("/") if isinstance(path, str) else []
+    if not parts or any(part in ("", ".", "..") for part in parts) or chr(92) in path:
+        raise ValueError("Invalid video storage path.")
+    tenant_id = os.getenv("REELSPILOT_USER_ID", "").strip()
+    if tenant_id and (len(parts) != 2 or parts[0] != tenant_id):
+        raise ValueError("Video storage path does not belong to the active workspace.")
+    if not tenant_id and len(parts) != 1:
+        raise ValueError("Legacy publisher cannot access tenant video paths.")
 
     client = get_supabase()
 
@@ -29,7 +36,7 @@ def get_video_url(filename):
         client.storage
         .from_(BUCKET_NAME)
         .create_signed_url(
-            filename,
+            path,
             SIGNED_URL_EXPIRY
         )
     )

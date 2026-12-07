@@ -9,11 +9,11 @@ from database import get_all_reels
 logging.basicConfig(level=logging.INFO)
 
 
-def run_daily_content():
+def run_daily_content(user_brief=None, category=None):
     logging.info("Starting daily AI content research.")
 
     # Research 10 fresh ideas.
-    ideas = generate_content_ideas()
+    ideas = generate_content_ideas(user_brief=user_brief, category=category)
 
     logging.info("Generated %s content ideas.", len(ideas))
 

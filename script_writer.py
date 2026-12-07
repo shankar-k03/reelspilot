@@ -57,7 +57,7 @@ def request_script(api_key, prompt):
     return extract_json(content)
 
 
-def generate_video_script(selected_topic):
+def generate_video_script(selected_topic, style="cinematic", language="English"):
     if not selected_topic.get("source_verified"):
         raise RuntimeError("Refusing to script a Reel without a verified source.")
 
@@ -67,7 +67,7 @@ def generate_video_script(selected_topic):
 
     prompt = f"""
 You are a careful educational visual storyteller for a 60-second
-photorealistic cinematic explainer Reel. Write original narration in natural spoken English.
+{str(style or "cinematic").strip()} educational explainer Reel. Write original narration in natural spoken {str(language or "English").strip()}.
 
 TOPIC: {selected_topic['topic']}
 CATEGORY: {selected_topic['category']}

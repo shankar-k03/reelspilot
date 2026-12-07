@@ -64,8 +64,24 @@ def find_due_reel(reels):
         if not scheduled_date or scheduled_date > today:
             continue
 
+        # SaaS posts use the creator's exact scheduled timestamp (stored in UTC).
+        # Legacy queue rows without a timestamp retain their date-based behaviour.
+        scheduled_at = reel.get("scheduled_at")
+        if scheduled_at:
+            try:
+                scheduled_time = datetime.fromisoformat(
+                    str(scheduled_at).replace("Z", "+00:00")
+                )
+                if scheduled_time.tzinfo is None:
+                    scheduled_time = scheduled_time.replace(tzinfo=IST)
+                if scheduled_time.astimezone(IST) > now:
+                    continue
+            except (TypeError, ValueError):
+                logging.warning("Skipping Reel %s: invalid scheduled_at value.", reel.get("id"))
+                continue
+
         # Do not process today's later slot early, but allow overdue records.
-        if scheduled_date == today and reel.get("id") != expected_id:
+        if scheduled_date == today and not reel.get("user_id") and reel.get("id") != expected_id:
             continue
 
         reel_id = reel.get("id")
@@ -120,11 +136,12 @@ def find_due_reel(reels):
 def process_reel(reel):
     reel_id = reel["id"]
     filename = reel["video_filename"]
+    storage_path = reel.get("storage_path") or filename
     instagram_pending = reel.get("status") == "pending"
     youtube_pending = reel.get("youtube_status", "pending") == "pending"
 
     try:
-        video_url = get_video_url(filename)
+        video_url = get_video_url(filename, storage_path=storage_path)
         valid, message = validate_reel(video_url)
         if not valid:
             raise RuntimeError(f"Video validation failed: {message}")
@@ -273,7 +290,7 @@ def process_reel(reel):
         and not latest.get("deleted_from_storage")
     ):
         try:
-            deleted = delete_published_video(filename, latest)
+            deleted = delete_published_video(storage_path, latest)
             if deleted is not True:
                 raise RuntimeError("Supabase did not confirm successful storage deletion.")
             update_reel(reel_id, {
@@ -309,7 +326,7 @@ def cleanup_old_published_videos(reels):
         ):
             continue
 
-        filename = reel.get("video_filename")
+        filename = reel.get("storage_path") or reel.get("video_filename")
         try:
             deleted = delete_published_video(filename, reel)
             if deleted is not True:
