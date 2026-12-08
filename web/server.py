@@ -102,9 +102,30 @@ def current_user(request: Request) -> dict[str, Any]:
         user = getattr(result, "user", None)
         if not user:
             raise ValueError("No authenticated user returned")
-        return {"id": str(user.id), "email": user.email or ""}
     except Exception as exc:
         raise HTTPException(401, "Your session is invalid or expired. Please sign in again.") from exc
+
+    user_id = str(user.id)
+    path = request.url.path
+    # Normalize per-content routes so changing a content ID cannot bypass limits.
+    bucket_path = "/api/content/*" if path.startswith("/api/content/") else path
+    sensitive_route = (
+        path == "/api/generate"
+        or path.endswith("/retry")
+        or (path.startswith("/api/connections/") and path.endswith("/start"))
+    )
+    request_limit = 8 if sensitive_route else 120
+    rate_key = hashlib.sha256(
+        f"{user_id}:{request.method.upper()}:{bucket_path}".encode()
+    ).hexdigest()
+    rate_result = db_client().rpc("reelspilot_consume_api_rate_limit", {
+        "p_bucket_key": rate_key,
+        "p_limit": request_limit,
+        "p_window_seconds": 60,
+    }).execute()
+    if rate_result.data is not True:
+        raise HTTPException(429, "Too many requests. Please wait a minute and try again.")
+    return {"id": user_id, "email": user.email or ""}
 
 
 def check_meta_response(response: requests.Response, step: str) -> dict[str, Any]:
