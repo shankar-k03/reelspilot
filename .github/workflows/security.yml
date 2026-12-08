@@ -31,6 +31,10 @@ jobs:
         run: python -m unittest discover -s web/tests -v
       - name: Static security analysis
         run: bandit -r web -ll
+      - name: Scan repository history for exposed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Dependency vulnerability audit
         run: pip-audit -r web/requirements.txt
 
