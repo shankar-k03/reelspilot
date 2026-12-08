@@ -146,16 +146,16 @@ def consume_oauth_state(db, state: str, provider: str) -> dict[str, Any]:
     if not state or len(state) > 256:
         raise HTTPException(400, "OAuth state is invalid.")
     digest = hashlib.sha256(state.encode()).hexdigest()
-    result = db.table("reelspilot_oauth_states").select("*").eq(
-        "state_hash", digest
-    ).eq("provider", provider).maybe_single().execute()
-    row = result.data
+    # DELETE ... RETURNING is performed inside one PostgreSQL transaction.
+    # Concurrent callback replays therefore cannot both consume the same state.
+    result = db.rpc("reelspilot_consume_oauth_state", {
+        "p_state_hash": digest,
+        "p_provider": provider,
+    }).execute()
+    rows = getattr(result, "data", None) or []
+    row = rows[0] if isinstance(rows, list) and rows else rows if isinstance(rows, dict) else None
     if not row:
         raise HTTPException(400, "OAuth request expired or was already used. Please reconnect.")
-    db.table("reelspilot_oauth_states").delete().eq("state_hash", digest).execute()
-    expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
-    if expiry < datetime.now(timezone.utc):
-        raise HTTPException(400, "OAuth request expired. Please reconnect.")
     return row
 
 
