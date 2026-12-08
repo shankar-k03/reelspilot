@@ -61,6 +61,9 @@ create table if not exists public.reelspilot_api_rate_limits (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists reelspilot_api_rate_limits_updated_idx
+  on public.reelspilot_api_rate_limits(updated_at);
+
 alter table public.reelspilot_api_rate_limits enable row level security;
 revoke all on table public.reelspilot_api_rate_limits from public, anon, authenticated;
 grant all on table public.reelspilot_api_rate_limits to service_role;
@@ -108,3 +111,146 @@ revoke all on function public.reelspilot_consume_api_rate_limit(text, integer, i
 revoke all on function public.reelspilot_consume_api_rate_limit(text, integer, integer) from anon;
 revoke all on function public.reelspilot_consume_api_rate_limit(text, integer, integer) from authenticated;
 grant execute on function public.reelspilot_consume_api_rate_limit(text, integer, integer) to service_role;
+
+
+-- Transactional generation admission: enforce per-workspace active and daily
+-- limits under a transaction-scoped advisory lock, and insert content + job together.
+create or replace function public.reelspilot_create_generation_job(
+  p_user_id uuid,
+  p_prompt text,
+  p_category text,
+  p_style text,
+  p_language text,
+  p_payload jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_active integer;
+  v_today integer;
+  v_content_id uuid;
+  v_job_id uuid;
+begin
+  if p_user_id is null or p_prompt is null or length(trim(p_prompt)) < 8
+     or length(p_prompt) > 2000
+     or p_category not in ('psychology','book_summary','experiment','life_skill','science')
+     or p_style not in ('cinematic','documentary','minimal')
+     or p_language not in ('English','Hindi','Tamil','Telugu') then
+    raise exception 'Invalid generation request';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
+
+  select count(*) into v_active
+  from public.reelspilot_jobs
+  where user_id = p_user_id and job_type = 'generate'
+    and status in ('queued', 'running');
+  if v_active >= 2 then
+    return jsonb_build_object('status', 'active_limit');
+  end if;
+
+  select count(*) into v_today
+  from public.reelspilot_content
+  where user_id = p_user_id
+    and created_at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
+  if v_today >= 4 then
+    return jsonb_build_object('status', 'daily_limit');
+  end if;
+
+  insert into public.reelspilot_content
+    (user_id, title, prompt, category, style, language, status)
+  values
+    (p_user_id, left(p_prompt, 100), p_prompt, p_category, p_style, p_language, 'queued')
+  returning id into v_content_id;
+
+  insert into public.reelspilot_jobs
+    (user_id, content_id, job_type, status, payload)
+  values
+    (p_user_id, v_content_id, 'generate', 'queued', coalesce(p_payload, '{}'::jsonb))
+  returning id into v_job_id;
+
+  return jsonb_build_object(
+    'status', 'queued', 'content_id', v_content_id, 'job_id', v_job_id
+  );
+end;
+$$;
+
+revoke all on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) from public;
+revoke all on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) from anon;
+revoke all on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) from authenticated;
+grant execute on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) to service_role;
+
+
+-- Retry a failed generation under the same workspace lock as new generation
+-- admission, so concurrent retry/create requests cannot exceed the active cap.
+create or replace function public.reelspilot_retry_generation_job(
+  p_user_id uuid,
+  p_content_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_content public.reelspilot_content%rowtype;
+  v_job public.reelspilot_jobs%rowtype;
+  v_active integer;
+begin
+  if p_user_id is null or p_content_id is null then
+    raise exception 'Invalid retry request';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
+
+  select * into v_content
+  from public.reelspilot_content
+  where id = p_content_id and user_id = p_user_id
+  for update;
+  if not found then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+  if v_content.status <> 'failed' or v_content.video_path is not null then
+    return jsonb_build_object('status', 'not_retryable');
+  end if;
+
+  select * into v_job
+  from public.reelspilot_jobs
+  where content_id = p_content_id
+    and user_id = p_user_id
+    and job_type = 'generate'
+  order by created_at desc
+  limit 1
+  for update;
+  if not found then
+    return jsonb_build_object('status', 'job_not_found');
+  end if;
+  if coalesce(v_job.attempts, 0) >= 3 then
+    return jsonb_build_object('status', 'attempt_limit');
+  end if;
+
+  select count(*) into v_active
+  from public.reelspilot_jobs
+  where user_id = p_user_id
+    and job_type = 'generate'
+    and status in ('queued', 'running');
+  if v_active >= 2 then
+    return jsonb_build_object('status', 'active_limit');
+  end if;
+
+  update public.reelspilot_jobs
+  set status = 'queued', error = null, run_after = now(), updated_at = now()
+  where id = v_job.id and user_id = p_user_id;
+  update public.reelspilot_content
+  set status = 'queued', updated_at = now()
+  where id = p_content_id and user_id = p_user_id;
+
+  return jsonb_build_object('status', 'queued');
+end;
+$$;
+
+revoke all on function public.reelspilot_retry_generation_job(uuid, uuid) from public;
+revoke all on function public.reelspilot_retry_generation_job(uuid, uuid) from anon;
+revoke all on function public.reelspilot_retry_generation_job(uuid, uuid) from authenticated;
+grant execute on function public.reelspilot_retry_generation_job(uuid, uuid) to service_role;
