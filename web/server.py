@@ -28,7 +28,31 @@ PUBLIC_APP_URL = os.getenv("PUBLIC_APP_URL", "https://reelspi.netlify.app").rstr
 API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "https://reelspilot-studio-api.onrender.com").rstrip("/")
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("CORS_ORIGINS", PUBLIC_APP_URL).split(",") if x.strip()]
 
-app = FastAPI(title="ReelsPilot Studio API", version="1.0.0")
+# Keep interactive API documentation disabled unless explicitly enabled.
+# Set ENABLE_API_DOCS=true only in a trusted development environment.
+_ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip().lower() == "true"
+app = FastAPI(
+    title="ReelsPilot Studio API",
+    version="1.0.0",
+    docs_url="/docs" if _ENABLE_API_DOCS else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _ENABLE_API_DOCS else None,
+)
+@app.middleware("http")
+async def apply_security_headers(request: Request, call_next):
+    """Apply conservative security headers to API and OAuth responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cache-Control", "no-store")
+    # Render terminates TLS before forwarding requests to the application.
+    if request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -78,9 +102,30 @@ def current_user(request: Request) -> dict[str, Any]:
         user = getattr(result, "user", None)
         if not user:
             raise ValueError("No authenticated user returned")
-        return {"id": str(user.id), "email": user.email or ""}
     except Exception as exc:
         raise HTTPException(401, "Your session is invalid or expired. Please sign in again.") from exc
+
+    user_id = str(user.id)
+    path = request.url.path
+    # Normalize per-content routes so changing a content ID cannot bypass limits.
+    bucket_path = "/api/content/*" if path.startswith("/api/content/") else path
+    sensitive_route = (
+        path == "/api/generate"
+        or path.endswith("/retry")
+        or (path.startswith("/api/connections/") and path.endswith("/start"))
+    )
+    request_limit = 8 if sensitive_route else 120
+    rate_key = hashlib.sha256(
+        f"{user_id}:{request.method.upper()}:{bucket_path}".encode()
+    ).hexdigest()
+    rate_result = db_client().rpc("reelspilot_consume_api_rate_limit", {
+        "p_bucket_key": rate_key,
+        "p_limit": request_limit,
+        "p_window_seconds": 60,
+    }).execute()
+    if rate_result.data is not True:
+        raise HTTPException(429, "Too many requests. Please wait a minute and try again.")
+    return {"id": user_id, "email": user.email or ""}
 
 
 def check_meta_response(response: requests.Response, step: str) -> dict[str, Any]:
@@ -122,16 +167,16 @@ def consume_oauth_state(db, state: str, provider: str) -> dict[str, Any]:
     if not state or len(state) > 256:
         raise HTTPException(400, "OAuth state is invalid.")
     digest = hashlib.sha256(state.encode()).hexdigest()
-    result = db.table("reelspilot_oauth_states").select("*").eq(
-        "state_hash", digest
-    ).eq("provider", provider).maybe_single().execute()
-    row = result.data
+    # DELETE ... RETURNING is performed inside one PostgreSQL transaction.
+    # Concurrent callback replays therefore cannot both consume the same state.
+    result = db.rpc("reelspilot_consume_oauth_state", {
+        "p_state_hash": digest,
+        "p_provider": provider,
+    }).execute()
+    rows = getattr(result, "data", None) or []
+    row = rows[0] if isinstance(rows, list) and rows else rows if isinstance(rows, dict) else None
     if not row:
         raise HTTPException(400, "OAuth request expired or was already used. Please reconnect.")
-    db.table("reelspilot_oauth_states").delete().eq("state_hash", digest).execute()
-    expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
-    if expiry < datetime.now(timezone.utc):
-        raise HTTPException(400, "OAuth request expired. Please reconnect.")
     return row
 
 

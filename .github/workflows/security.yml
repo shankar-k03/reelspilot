@@ -1,0 +1,56 @@
+name: Security checks
+
+on:
+  pull_request:
+    branches: [main, saas-web-app]
+  push:
+    branches: [security-hardening]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  python-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: web/requirements.txt
+      - name: Install application and audit tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r web/requirements.txt bandit pip-audit pytest httpx
+      - name: Run security response tests
+        run: python -m unittest discover -s web/tests -v
+      - name: Static security analysis
+        run: bandit -r web -ll
+      - name: Scan repository history for exposed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Dependency vulnerability audit
+        run: pip-audit -r web/requirements.txt
+
+  codeql:
+    name: CodeQL analysis
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python,javascript
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3
