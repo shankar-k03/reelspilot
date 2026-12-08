@@ -28,7 +28,31 @@ PUBLIC_APP_URL = os.getenv("PUBLIC_APP_URL", "https://reelspi.netlify.app").rstr
 API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "https://reelspilot-studio-api.onrender.com").rstrip("/")
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("CORS_ORIGINS", PUBLIC_APP_URL).split(",") if x.strip()]
 
-app = FastAPI(title="ReelsPilot Studio API", version="1.0.0")
+# Keep interactive API documentation disabled unless explicitly enabled.
+# Set ENABLE_API_DOCS=true only in a trusted development environment.
+_ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip().lower() == "true"
+app = FastAPI(
+    title="ReelsPilot Studio API",
+    version="1.0.0",
+    docs_url="/docs" if _ENABLE_API_DOCS else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _ENABLE_API_DOCS else None,
+)
+@app.middleware("http")
+async def apply_security_headers(request: Request, call_next):
+    """Apply conservative security headers to API and OAuth responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cache-Control", "no-store")
+    # Render terminates TLS before forwarding requests to the application.
+    if request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
