@@ -47,5 +47,59 @@ class SecurityResponseTests(unittest.TestCase):
         db.rpc.assert_not_called()
 
 
+    @patch("web.server.current_user", return_value={"id": "00000000-0000-0000-0000-000000000001", "email": ""})
+    @patch("web.server.db_client")
+    def test_generation_uses_transactional_admission_rpc(self, db_client, current_user):
+        db = db_client.return_value
+        db.rpc.return_value.execute.return_value.data = {
+            "status": "queued",
+            "content_id": "00000000-0000-0000-0000-000000000002",
+            "job_id": "00000000-0000-0000-0000-000000000003",
+        }
+        response = self.client.post("/api/generate", json={
+            "prompt": "Explain a useful psychology concept.",
+            "category": "psychology",
+            "style": "cinematic",
+            "language": "English",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "queued")
+        self.assertEqual(db.rpc.call_args.args[0], "reelspilot_create_generation_job")
+
+    @patch("web.server.current_user", return_value={"id": "00000000-0000-0000-0000-000000000001", "email": ""})
+    @patch("web.server.db_client")
+    def test_generation_limit_is_returned_as_rate_limit(self, db_client, current_user):
+        db_client.return_value.rpc.return_value.execute.return_value.data = {
+            "status": "active_limit"
+        }
+        response = self.client.post("/api/generate", json={
+            "prompt": "Explain a useful psychology concept."
+        })
+        self.assertEqual(response.status_code, 429)
+
+    @patch("web.server.current_user", return_value={"id": "00000000-0000-0000-0000-000000000001", "email": ""})
+    @patch("web.server.db_client")
+    def test_retry_uses_transactional_admission_rpc(self, db_client, current_user):
+        db = db_client.return_value
+        db.rpc.return_value.execute.return_value.data = {"status": "queued"}
+        response = self.client.post(
+            "/api/content/00000000-0000-0000-0000-000000000002/retry"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "queued")
+        self.assertEqual(db.rpc.call_args.args[0], "reelspilot_retry_generation_job")
+
+    @patch("web.server.current_user", return_value={"id": "00000000-0000-0000-0000-000000000001", "email": ""})
+    @patch("web.server.db_client")
+    def test_retry_rejects_cross_workspace_or_missing_content(self, db_client, current_user):
+        db_client.return_value.rpc.return_value.execute.return_value.data = {
+            "status": "not_found"
+        }
+        response = self.client.post(
+            "/api/content/00000000-0000-0000-0000-000000000002/retry"
+        )
+        self.assertEqual(response.status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
