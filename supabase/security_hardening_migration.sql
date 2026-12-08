@@ -108,3 +108,69 @@ revoke all on function public.reelspilot_consume_api_rate_limit(text, integer, i
 revoke all on function public.reelspilot_consume_api_rate_limit(text, integer, integer) from anon;
 revoke all on function public.reelspilot_consume_api_rate_limit(text, integer, integer) from authenticated;
 grant execute on function public.reelspilot_consume_api_rate_limit(text, integer, integer) to service_role;
+
+
+-- Transactional generation admission: enforce per-workspace active and daily
+-- limits under a transaction-scoped advisory lock, and insert content + job together.
+create or replace function public.reelspilot_create_generation_job(
+  p_user_id uuid,
+  p_prompt text,
+  p_category text,
+  p_style text,
+  p_language text,
+  p_payload jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_active integer;
+  v_today integer;
+  v_content_id uuid;
+  v_job_id uuid;
+begin
+  if p_user_id is null or p_prompt is null or length(trim(p_prompt)) = 0 then
+    raise exception 'Invalid generation request';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
+
+  select count(*) into v_active
+  from public.reelspilot_jobs
+  where user_id = p_user_id and job_type = 'generate'
+    and status in ('queued', 'running');
+  if v_active >= 2 then
+    return jsonb_build_object('status', 'active_limit');
+  end if;
+
+  select count(*) into v_today
+  from public.reelspilot_content
+  where user_id = p_user_id
+    and created_at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
+  if v_today >= 4 then
+    return jsonb_build_object('status', 'daily_limit');
+  end if;
+
+  insert into public.reelspilot_content
+    (user_id, title, prompt, category, style, language, status)
+  values
+    (p_user_id, left(p_prompt, 100), p_prompt, p_category, p_style, p_language, 'queued')
+  returning id into v_content_id;
+
+  insert into public.reelspilot_jobs
+    (user_id, content_id, job_type, status, payload)
+  values
+    (p_user_id, v_content_id, 'generate', 'queued', coalesce(p_payload, '{}'::jsonb))
+  returning id into v_job_id;
+
+  return jsonb_build_object(
+    'status', 'queued', 'content_id', v_content_id, 'job_id', v_job_id
+  );
+end;
+$$;
+
+revoke all on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) from public;
+revoke all on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) from anon;
+revoke all on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) from authenticated;
+grant execute on function public.reelspilot_create_generation_job(uuid, text, text, text, text, jsonb) to service_role;
