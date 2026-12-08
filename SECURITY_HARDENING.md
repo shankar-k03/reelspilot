@@ -10,6 +10,8 @@ This branch is based on `main`. It does not change the deployed Render or Netlif
 - Add API response headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control`, and HSTS when the request is HTTPS behind Render.
 - Replace the OAuth state SELECT-then-DELETE sequence with a PostgreSQL `DELETE ... RETURNING` RPC, so a callback state can be consumed only once.
 - Add a database-backed, atomic per-user API rate limiter. High-cost generation/retry/OAuth-start routes have a tighter limit than normal authenticated API routes.
+- Make the normal generation endpoint's active-job quota, daily quota, and content/job creation one transaction protected by a per-user advisory lock.
+- Add a Netlify `_headers` file with a restrictive CSP and browser security headers (requires Netlify publish directory `web`).
 - Add an atomic worker job-claim RPC so overlapping worker runs cannot both claim the same queued generation job.
 - Scope worker job status updates by both job ID and user ID.
 - Add regression tests for response headers, docs exposure, and OAuth state consumption.
@@ -22,10 +24,10 @@ Review and apply `supabase/security_hardening_migration.sql` in the Supabase SQL
 ## Items that still require verification or follow-up
 
 1. Confirm the actual Render deployed branch and commit. The repository's `render.yaml` points at `saas-web-app`, while `main` is 45 commits ahead. The live API previously exposed Autopilot routes that were absent from the checked `saas-web-app` source. Do not merge or deploy until this drift is explained.
-2. The existing generation daily/active quota checks are still a read-then-insert sequence. The new request rate limiter reduces abuse but does not make those quotas transactionally race-proof. Complete that fix only after confirming the live schema and migration history.
+2. The new generation admission RPC replaces the normal API's read-then-insert quota flow. The retry endpoint still has a separate active-job check and should be converted to a transactional RPC if retries need the same strict concurrent cap.
 3. Verify production Supabase RLS and Storage policies from policy metadata without reading user rows.
 4. Verify live Netlify response headers and investigate the previously observed frontend 503 responses.
-5. Run the new CI workflow and full regression suite. No successful run has yet been observed for this branch.
+5. Run the new CI workflow and full regression suite. A successful security workflow run has not yet been observed; the available commit status currently reports only a successful Vercel check.
 6. Perform a full secret-history scan and verify dependency versions/lock strategy.
 
 ## Deployment order when approved
