@@ -192,7 +192,7 @@ def process_generation_jobs(db):
             "status": "failed",
             "error": "Stopped after three interrupted attempts.",
             "updated_at": datetime.now(timezone.utc).isoformat()
-        }).eq("id", stale_job["id"]).execute()
+        }).eq("id", stale_job["id"]).eq("user_id", stale_job["user_id"]).execute()
     db.table("reelspilot_jobs").update({
         "status": "queued",
         "error": "Recovered after an interrupted worker run.",
@@ -209,10 +209,16 @@ def process_generation_jobs(db):
         payload = job.get("payload") or {}
         content_id = job.get("content_id")
         log.info("Starting generation job %s for workspace %s", job_id, user_id[:8])
-        db.table("reelspilot_jobs").update({
-            "status": "running", "attempts": int(job.get("attempts") or 0) + 1,
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }).eq("id", job_id).eq("status", "queued").execute()
+        # Claim the job atomically. A plain SELECT followed by UPDATE lets
+        # two overlapping workers generate and publish the same content.
+        claim_result = db.rpc("reelspilot_claim_generation_job", {
+            "p_job_id": job_id,
+            "p_user_id": user_id,
+        }).execute()
+        claimed_rows = getattr(claim_result, "data", None) or []
+        if not claimed_rows:
+            log.info("Generation job %s was claimed by another worker; skipping.", job_id)
+            continue
         try:
             configure_tenant(user_id, {})
             profile = db.table("reelspilot_profiles").select(
@@ -242,7 +248,7 @@ def process_generation_jobs(db):
             db.table("reelspilot_jobs").update({
                 "status": "succeeded", "error": None,
                 "updated_at": datetime.now(timezone.utc).isoformat()
-            }).eq("id", job_id).execute()
+            }).eq("id", job_id).eq("user_id", user_id).execute()
             log.info("Generation job %s completed; approval_required=%s.", job_id, approval_required)
         except Exception as exc:
             log.exception("Generation job %s failed.", job_id)
