@@ -258,7 +258,7 @@ def process_generation_jobs(db):
             db.table("reelspilot_jobs").update({
                 "status": "failed", "error": str(exc)[:1500],
                 "updated_at": datetime.now(timezone.utc).isoformat()
-            }).eq("id", job_id).execute()
+            }).eq("id", job_id).eq("user_id", user_id).execute()
 
 
 def process_approved_queue(db):
