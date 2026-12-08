@@ -483,37 +483,27 @@ def approve_content(content_id: str, request: Request):
 def retry_content(content_id: str, request: Request):
     user = current_user(request)
     db = db_client()
-    content = db.table("reelspilot_content").select(
-        "id,status,video_path"
-    ).eq("id", content_id).eq("user_id", user["id"]).maybe_single().execute().data
-    if not content:
-        raise HTTPException(404, "This content item was not found in your workspace.")
-    if content["status"] != "failed" or content.get("video_path"):
+    result = db.rpc("reelspilot_retry_generation_job", {
+        "p_user_id": user["id"],
+        "p_content_id": content_id,
+    }).execute()
+    admission = result.data
+    if isinstance(admission, list) and admission:
+        admission = admission[0]
+    if not isinstance(admission, dict):
+        raise HTTPException(503, "Retry could not be queued. Please try again shortly.")
+    status = admission.get("status")
+    if status == "not_found" or status == "job_not_found":
+        raise HTTPException(404, "This failed video or its original generation job was not found in your workspace.")
+    if status == "not_retryable":
         raise HTTPException(409, "Only failed generations without a rendered video can be retried.")
-    active_jobs = db.table("reelspilot_jobs").select("id").eq(
-        "user_id", user["id"]
-    ).eq("job_type", "generate").in_("status", ["queued", "running"]).limit(3).execute().data or []
-    if len(active_jobs) >= 2:
-        raise HTTPException(429, "You already have two videos in production.")
-    job = db.table("reelspilot_jobs").select("id,attempts").eq(
-        "content_id", content_id
-    ).eq("user_id", user["id"]).eq("job_type", "generate").order(
-        "created_at", desc=True
-    ).limit(1).execute().data
-    if not job:
-        raise HTTPException(404, "The original generation job was not found.")
-    if int(job[0].get("attempts") or 0) >= 3:
+    if status == "attempt_limit":
         raise HTTPException(429, "This video has reached its three generation attempts.")
-    db.table("reelspilot_jobs").update({
-        "status": "queued", "attempts": int(job[0].get("attempts") or 0), "error": None,
-        "run_after": datetime.now(timezone.utc).isoformat(),
-        "updated_at": datetime.now(timezone.utc).isoformat()
-    }).eq("id", job[0]["id"]).eq("user_id", user["id"]).execute()
-    db.table("reelspilot_content").update({
-        "status": "queued", "updated_at": datetime.now(timezone.utc).isoformat()
-    }).eq("id", content_id).eq("user_id", user["id"]).execute()
+    if status == "active_limit":
+        raise HTTPException(429, "You already have two videos in production.")
+    if status != "queued":
+        raise HTTPException(503, "Retry could not be queued. Please try again shortly.")
     return {"status": "queued", "message": "Generation has been queued again."}
-
 
 @app.get("/api/connections")
 def list_connections(request: Request):
