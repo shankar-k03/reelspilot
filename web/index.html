@@ -47,17 +47,17 @@
       <div class="workspace-switch"><div class="workspace-avatar">R</div><div><b id="workspace-name">My workspace</b><small>Creator plan</small></div><span class="chevron">⌄</span></div>
       <div class="nav-label">WORKSPACE</div>
       <nav class="main-nav">
-        <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span>Overview</button>
-        <button class="nav-item" data-page="planner"><span class="nav-icon">▦</span>Content planner</button>
-        <button class="nav-item" data-page="studio"><span class="nav-icon">✧</span>Video studio</button>
-        <button class="nav-item" data-page="videos"><span class="nav-icon">▷</span>My videos</button>
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span>Summary</button>
+        <button class="nav-item" data-page="planner"><span class="nav-icon">▦</span>Content Planner</button>
+        <button class="nav-item" data-page="studio"><span class="nav-icon">✧</span>AI Content Studio</button>
+        <button class="nav-item" data-page="videos"><span class="nav-icon">▷</span>Posts</button>
         <button class="nav-item" data-page="analytics"><span class="nav-icon">⌁</span>Analytics</button>
         <button class="nav-item settings-nav" data-page="settings"><span class="nav-icon">⚙</span>Settings</button>
       </nav>
       <div class="nav-label nav-label-spaced">AUTOMATION</div>
       <nav class="main-nav">
         <button class="nav-item" data-page="agents"><span class="nav-icon">✳</span>Production team</button>
-        <button class="nav-item" data-page="publishing"><span class="nav-icon">↗</span>Publishing center</button>
+        <button class="nav-item" data-page="publishing"><span class="nav-icon">↗</span>Publishing Center</button>
       </nav>
       <div class="sidebar-bottom">
         
@@ -66,21 +66,43 @@
     </aside>
 
     <main class="main-area">
-      <header class="topbar"><button id="mobile-menu" class="icon-button mobile-only" aria-label="Open menu">☰</button><div class="breadcrumb">Workspace <span>/</span> <b id="breadcrumb-page">Overview</b></div><div class="top-actions"><span class="top-date" id="top-date"></span><button class="icon-button" id="refresh-btn" title="Refresh">↻</button><button class="top-avatar" id="top-avatar">C</button></div></header>
+      <header class="topbar"><button id="mobile-menu" class="icon-button mobile-only" aria-label="Open menu">☰</button><div class="breadcrumb">Workspace <span>/</span> <b id="breadcrumb-page">Summary</b></div><div class="top-actions"><span class="top-date" id="top-date"></span><button class="icon-button" id="refresh-btn" title="Refresh">↻</button><button class="top-avatar" id="top-avatar">C</button></div></header>
       <div class="page-content">
         <section class="page active" id="page-overview">
-          <div class="welcome-row"><div><div class="eyebrow" id="overview-date">CREATOR OVERVIEW</div><h1>Good to see you<span class="wave"> ✦</span></h1><p class="muted">Your content, schedule and channels at a glance.</p></div><button class="btn btn-primary" data-go="studio"> <span>✧</span> Create a video</button></div>
-          <div class="hero-banner"><div class="hero-glow"></div><div class="hero-content"><span class="hero-kicker">WORKSPACE OVERVIEW</span><h2>Plan. Create. Publish.</h2><p>One workspace for planning, production and publishing.</p><button class="btn btn-light" data-go="planner">Plan your next video <span>→</span></button></div><div class="hero-visual"><div class="hero-ring ring-a"></div><div class="hero-ring ring-b"></div><div class="hero-play">▶</div><div class="hero-mini-card"><span class="mini-wave">▂▅▃▇▅▂▆</span><small>CREATION IN MOTION</small></div><div class="hero-float f1">✦ Topic research</div><div class="hero-float f2">↗ Auto-publish</div></div></div>
-          <div class="section-heading"><div><h3>Performance snapshot</h3><p class="muted">A live look at your publishing workspace</p></div><span class="period-chip">All time <span>⌄</span></span></div>
-          <div class="metric-grid">
-            <article class="metric-card"><div class="metric-top"><span>Total videos</span><span class="metric-icon purple">▷</span></div><strong id="metric-total">—</strong><small class="metric-note">Across your workspace</small><div class="metric-line purple-line"><i></i></div></article>
-            <article class="metric-card"><div class="metric-top"><span>Published</span><span class="metric-icon green">↗</span></div><strong id="metric-published">—</strong><small class="metric-note">Instagram + YouTube</small><div class="metric-line green-line"><i></i></div></article>
-            <article class="metric-card"><div class="metric-top"><span>In production</span><span class="metric-icon orange">◷</span></div><strong id="metric-pending">—</strong><small class="metric-note">Pending or processing</small><div class="metric-line orange-line"><i></i></div></article>
-            <article class="metric-card"><div class="metric-top"><span>Needs attention</span><span class="metric-icon pink">!</span></div><strong id="metric-failed">—</strong><small class="metric-note">Failed or uncertain</small><div class="metric-line pink-line"><i></i></div></article>
+          <div class="dashboard-heading"><div><span class="eyebrow" id="overview-date">WORKSPACE</span><h1>Summary</h1></div><button class="btn btn-primary" data-go="studio">＋ Create content</button></div>
+          <div class="metric-grid dashboard-metrics">
+            <article class="metric-card"><div class="metric-top"><span>Content created</span><span class="metric-icon purple">▣</span></div><strong id="metric-total">—</strong><small class="metric-note">Across your workspace</small></article>
+            <article class="metric-card"><div class="metric-top"><span>Published posts</span><span class="metric-icon green">↗</span></div><strong id="metric-published">—</strong><small class="metric-note">Instagram + YouTube</small></article>
+            <article class="metric-card"><div class="metric-top"><span>In production</span><span class="metric-icon orange">◷</span></div><strong id="metric-pending">—</strong><small class="metric-note">Being prepared or reviewed</small></article>
+            <article class="metric-card"><div class="metric-top"><span>Needs attention</span><span class="metric-icon pink">!</span></div><strong id="metric-failed">—</strong><small class="metric-note">Failed or uncertain posts</small></article>
           </div>
-          <div class="overview-grid"><section class="panel performance-panel"><div class="panel-heading"><div><h3>Publishing activity</h3><p class="muted">Your latest video activity</p></div><button class="text-button" data-go="videos">View all →</button></div><div id="activity-chart" class="activity-chart"><div class="chart-empty">Your publishing activity will appear here.</div></div><div class="chart-legend"><span><i class="legend-dot purple-dot"></i>Instagram</span><span><i class="legend-dot blue-dot"></i>YouTube</span></div></section>
-          <section class="panel connect-panel"><div class="panel-heading"><div><h3>Connected channels</h3><p class="muted">Your accounts, your control</p></div><span class="secure-pill">⌑ Secure</span></div><div class="channel-row"><div class="channel-logo instagram-logo">◎</div><div class="channel-copy"><b>Instagram</b><small id="instagram-account">Not connected</small></div><span class="channel-status" id="instagram-status">Not linked</span></div><div class="channel-row"><div class="channel-logo youtube-logo">▶</div><div class="channel-copy"><b>YouTube</b><small id="youtube-account">Not connected</small></div><span class="channel-status" id="youtube-status">Not linked</span></div><button class="btn btn-outline btn-wide" data-go="publishing">Manage channels <span>→</span></button></section></div>
-          <section class="panel recent-panel"><div class="panel-heading"><div><h3>Recent videos</h3><p class="muted">Your latest creations and publishing status</p></div><button class="text-button" data-go="videos">See library →</button></div><div id="recent-videos" class="video-list"><div class="empty-state">No videos yet. Create your first video to start your library.</div></div></section>
+          <div class="dashboard-layout">
+            <section class="panel calendar-panel">
+              <div class="panel-heading calendar-heading"><div><h3>Content calendar</h3><p class="muted">Your latest content and publishing activity</p></div><button class="text-button" data-go="planner">Open calendar ↗</button></div>
+              <div class="calendar-toolbar"><span class="calendar-range">This week</span><span class="calendar-today">Your workspace</span><button class="calendar-filter" data-go="planner">View schedule</button></div>
+              <div class="calendar-week"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+              <div id="recent-videos" class="video-list calendar-posts"><div class="empty-state">Your content will appear here when you create or schedule a video.</div></div>
+              <div class="calendar-footer"><button class="btn btn-primary btn-wide" data-go="planner">＋ Add to calendar</button></div>
+            </section>
+            <aside class="dashboard-rail">
+              <section class="panel performance-panel dashboard-performance">
+                <div class="panel-heading"><div><h3>Content performance</h3><p class="muted">Collected platform activity</p></div><span class="period-chip">Latest</span></div>
+                <div id="activity-chart" class="activity-chart"><div class="chart-empty">Performance activity will appear here.</div></div>
+                <div class="chart-legend"><span><i class="legend-dot purple-dot"></i>Instagram</span><span><i class="legend-dot blue-dot"></i>YouTube</span></div>
+                <button class="text-button rail-link" data-go="analytics">View analytics ↗</button>
+              </section>
+              <section class="panel assistant-panel">
+                <div class="assistant-title"><span class="assistant-icon">✦</span><div><h3>AI Assistant</h3><small>Content workspace</small></div><span class="beta-pill">BETA</span></div>
+                <p>Need a fresh idea? Open the studio to develop a topic, create a video and prepare it for your calendar.</p>
+                <button class="btn btn-primary btn-wide" data-go="studio">＋ Create a content idea</button>
+              </section>
+              <section class="panel connect-panel dashboard-connections">
+                <div class="panel-heading"><div><h3>Connected accounts</h3><p class="muted">Publishing destinations</p></div><button class="text-button" data-go="publishing">Manage</button></div>
+                <div class="channel-row"><div class="channel-logo instagram-logo">◎</div><div class="channel-copy"><b>Instagram</b><small id="instagram-account">Not connected</small></div><span class="channel-status" id="instagram-status">Not linked</span></div>
+                <div class="channel-row"><div class="channel-logo youtube-logo">▶</div><div class="channel-copy"><b>YouTube</b><small id="youtube-account">Not connected</small></div><span class="channel-status" id="youtube-status">Not linked</span></div>
+              </section>
+            </aside>
+          </div>
         </section>
 
         <section class="page" id="page-planner">
